@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0f18">
+<title>地球漫游 · Earth Explorer</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0f18; color: #eef4ff;
+    font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    user-select: none; -webkit-user-select: none; }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hud .pe { pointer-events: auto; }
+
+  .pill { background: rgba(8, 14, 24, .55); border: 1px solid rgba(160, 200, 255, .18);
+    border-radius: 999px; padding: 6px 12px; font-size: 12.5px; line-height: 1.2;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; }
+  #topbar { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 10px;
+    display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 68vw; }
+  #placePill { font-size: 13.5px; font-weight: 600; }
+  #fps { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 10px; font-variant-numeric: tabular-nums; }
+  #hint { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 86px); left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: #cfe0ff; background: rgba(8, 14, 24, .45); padding: 6px 12px; border-radius: 999px;
+    transition: opacity .8s; opacity: 1; pointer-events: none; text-align: center; }
+  #hint.gone { opacity: 0; }
+
+  #joy { position: absolute; left: 18px; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+    width: 118px; height: 118px; border-radius: 50%; background: rgba(10, 18, 30, .35);
+    border: 1.5px solid rgba(180, 215, 255, .28); touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px;
+    border-radius: 50%; background: rgba(190, 225, 255, .35); border: 1.5px solid rgba(220, 240, 255, .6);
+    transition: transform .05s linear; }
+
+  #sidebtns { position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+    display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .rbtn { width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid rgba(180, 215, 255, .3);
+    background: rgba(10, 18, 30, .5); color: #e8f2ff; font-size: 15px; font-weight: 600;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); touch-action: none; }
+  .rbtn:active { background: rgba(80, 130, 200, .5); }
+  .rbtn.on { background: rgba(86, 156, 255, .55); border-color: rgba(200, 230, 255, .8); }
+  .rbtn.hidden { display: none; }
+
+  #card { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+    transform: translateX(-50%) translateY(0); width: min(92vw, 470px); max-height: 46vh; overflow: auto;
+    background: rgba(9, 16, 27, .9); border: 1px solid rgba(150, 200, 255, .25); border-radius: 16px;
+    padding: 12px 14px 14px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    transition: transform .25s ease, opacity .25s ease; }
+  #card.hidden { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(30px); }
+  .cardHead { display: flex; gap: 10px; align-items: flex-start; }
+  #cardEmoji { font-size: 26px; line-height: 1.1; }
+  #cardTitle { font-size: 16px; font-weight: 700; }
+  #cardSub { font-size: 11.5px; color: #9fb6d6; margin-top: 2px; }
+  #cardClose { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; border: none;
+    background: rgba(255, 255, 255, .1); color: #cfe0ff; font-size: 14px; }
+  #cardBody { margin-top: 10px; font-size: 13px; line-height: 1.65; color: #dfe9fb; }
+  #cardBody ul { margin: 6px 0 0; padding-left: 18px; }
+  #cardBody li { margin-bottom: 4px; }
+  #cardBody .tag { display: inline-block; font-size: 11px; color: #9dc7ff; background: rgba(80, 140, 230, .18);
+    border: 1px solid rgba(120, 180, 255, .25); border-radius: 999px; padding: 2px 8px; margin-top: 8px; }
+
+  #panel { position: absolute; inset: 0; background: rgba(4, 8, 14, .72); display: flex; align-items: center;
+    justify-content: center; padding: 14px; }
+  #panel.hidden { display: none; }
+  #panelBox { width: min(94vw, 520px); max-height: 88vh; overflow: auto; background: #0c1420;
+    border: 1px solid rgba(150, 200, 255, .22); border-radius: 18px; padding: 14px 16px 18px; }
+  .panelHead { display: flex; align-items: center; margin-bottom: 8px; font-size: 15px; }
+  #panelClose { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; border: none;
+    background: rgba(255, 255, 255, .08); color: #cfe0ff; font-size: 14px; }
+  .secTitle { font-size: 12.5px; color: #8fa9c8; margin: 14px 0 7px; display: flex; justify-content: space-between; }
+  #placeChips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { border: 1px solid rgba(150, 200, 255, .25); background: rgba(30, 55, 90, .5); color: #dce9fb;
+    border-radius: 999px; padding: 7px 11px; font-size: 12.5px; }
+  .chip.on { background: rgba(86, 156, 255, .5); border-color: rgba(200, 230, 255, .8); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input { flex: 1; min-width: 0; background: #101c2c; border: 1px solid rgba(150, 200, 255, .2);
+    color: #e8f2ff; border-radius: 10px; padding: 9px 10px; font-size: 13px; }
+  .row button, .wide { background: rgba(86, 156, 255, .35); border: 1px solid rgba(160, 210, 255, .4);
+    color: #eaf3ff; border-radius: 10px; padding: 9px 12px; font-size: 13px; }
+  .wide { width: 100%; margin-top: 14px; }
+  #worldMap { width: 100%; height: auto; aspect-ratio: 2 / 1; border-radius: 10px; margin-top: 10px;
+    border: 1px solid rgba(150, 200, 255, .22); touch-action: manipulation; display: block; }
+  #hourRange { width: 100%; accent-color: #56a0ff; }
+  #qualityRow button { flex: 1; }
+  #qualityRow button.on { background: rgba(86, 156, 255, .55); }
+  .note { font-size: 11.5px; color: #7089a6; line-height: 1.6; margin: 14px 0 0; }
+
+  #loading { position: absolute; inset: 0; background: #060b13; display: flex; align-items: center;
+    justify-content: center; z-index: 20; transition: opacity .4s; }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  #loadBox { width: min(80vw, 340px); text-align: center; }
+  #loadTitle { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+  #loadBar { height: 5px; border-radius: 999px; background: rgba(140, 180, 240, .18); overflow: hidden; }
+  #loadFill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #4f9dff, #7ed0ff); transition: width .25s; }
+  #loadSub { margin-top: 10px; font-size: 12px; color: #93aac7; min-height: 18px; }
+  #loadErr { margin-top: 12px; font-size: 12.5px; color: #ffb0a0; line-height: 1.6; }
+  #retryBtn { margin-top: 10px; display: none; }
+
+  #players { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 46px); right: 10px; font-size: 12px; }
+  #chatlog { position: absolute; left: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 150px);
+    width: min(64vw, 300px); display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+  .chatline { font-size: 12.5px; line-height: 1.35; color: #ffffff; text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 6px rgba(0,0,0,.6);
+    background: rgba(8, 14, 24, .35); border-radius: 8px; padding: 3px 7px; transition: opacity 1.2s; }
+  #chatbar { position: absolute; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom, 0px) + 148px);
+    display: flex; gap: 6px; }
+  #chatbar.hidden { display: none; }
+  #chatbar input { flex: 1; min-width: 0; background: rgba(10, 18, 30, .85); border: 1px solid rgba(150, 200, 255, .3);
+    color: #e8f2ff; border-radius: 12px; padding: 9px 11px; font-size: 13px; }
+  #chatbar button { background: rgba(86, 156, 255, .5); border: 1px solid rgba(160, 210, 255, .45); color: #eaf3ff;
+    border-radius: 12px; padding: 9px 14px; font-size: 13px; }
+  #join { position: absolute; inset: 0; background: rgba(4, 8, 14, .85); display: flex; align-items: center;
+    justify-content: center; z-index: 25; }
+  #join.hidden { display: none; }
+  #joinBox { width: min(86vw, 340px); background: #0c1420; border: 1px solid rgba(150, 200, 255, .25);
+    border-radius: 18px; padding: 18px 18px 16px; text-align: center; }
+  .joinTitle { font-size: 16px; font-weight: 700; }
+  .joinSub { font-size: 12.5px; color: #93aac7; margin: 6px 0 14px; }
+  #joinName { width: 100%; background: #101c2c; border: 1px solid rgba(150, 200, 255, .25); color: #e8f2ff;
+    border-radius: 10px; padding: 10px 12px; font-size: 14px; text-align: center; }
+  #joinBtn { width: 100%; margin-top: 10px; background: rgba(86, 156, 255, .5); border: 1px solid rgba(160, 210, 255, .5);
+    color: #eaf3ff; border-radius: 10px; padding: 11px; font-size: 14px; font-weight: 600; }
+  .joinNote { font-size: 11px; color: #7089a6; line-height: 1.5; margin-top: 12px; text-align: left; }
+  @media (max-height: 520px) {
+    #card { max-height: 60vh; }
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <div id="topbar">
+    <div class="pill" id="placePill">📍 <span id="placeName">加载中…</span></div>
+    <div class="pill" id="statPill"><span id="statText">—</span></div>
+  </div>
+  <div class="pill" id="fps">-- FPS</div>
+  <div class="pill" id="players" style="display:none">👥 …</div>
+  <div id="hint">拖动屏幕看四周 · 左下摇杆走动 · 点动植物看科普 · ☰ 换地方/时间</div>
+
+  <div id="chatlog"></div>
+  <div id="chatbar" class="pe hidden">
+    <input id="chatInput" maxlength="120" placeholder="说点什么…">
+    <button id="chatSend">发送</button>
+  </div>
+
+  <div id="joy" class="pe"><div id="knob"></div></div>
+
+  <div id="sidebtns" class="pe">
+    <button id="btnUp" class="rbtn hidden">↑</button>
+    <button id="btnDown" class="rbtn hidden">↓</button>
+    <button id="btnRun" class="rbtn">跑</button>
+    <button id="btnFly" class="rbtn">飞</button>
+    <button id="btnChat" class="rbtn">💬</button>
+    <button id="btnMenu" class="rbtn">☰</button>
+  </div>
+
+  <div id="card" class="hidden pe">
+    <div class="cardHead">
+      <div id="cardEmoji">🌿</div>
+      <div>
+        <div id="cardTitle">—</div>
+        <div id="cardSub">—</div>
+      </div>
+      <button id="cardClose">✕</button>
+    </div>
+    <div id="cardBody"></div>
+  </div>
+
+  <div id="panel" class="hidden pe">
+    <div id="panelBox">
+      <div class="panelHead"><b>设置 · 地球任意角落</b><button id="panelClose">✕</button></div>
+
+      <div class="secTitle"><span>地点（点一下传送）</span></div>
+      <div id="placeChips"></div>
+
+      <div class="secTitle"><span>在地图上点一下，去地球任意位置</span></div>
+      <canvas id="worldMap" width="720" height="360"></canvas>
+      <div class="row" style="margin-top:8px">
+        <input id="latIn" placeholder="纬度 -85~85" inputmode="decimal">
+        <input id="lonIn" placeholder="经度 -180~180" inputmode="decimal">
+        <button id="goBtn">前往</button>
+      </div>
+
+      <div class="secTitle"><span>时间</span><span id="hourText">10:00</span></div>
+      <input type="range" id="hourRange" min="0" max="24" step="0.05" value="10">
+
+      <div class="secTitle"><span>画质</span></div>
+      <div class="row" id="qualityRow">
+        <button data-q="low">低（省电）</button>
+        <button data-q="mid">中</button>
+        <button data-q="high">高</button>
+      </div>
+
+      <button id="resetBtn" class="wide">回到地面 / 重置视角</button>
+
+      <p class="note">真实数据：Esri World Imagery 卫星影像 + Open-Meteo 高程；地形按所选位置周围 2–4 公里生成。
+        树、石头和动物由随机种子程序化生成，每一棵、每一只都不一样。</p>
+    </div>
+  </div>
+
+  <div id="join" class="pe">
+    <div id="joinBox">
+      <div class="joinTitle">🌍 地球 Online · 多人测试</div>
+      <div class="joinSub">起个昵称，跟在线的人一起看地球</div>
+      <input id="joinName" maxlength="12" placeholder="昵称">
+      <button id="joinBtn">进入地球</button>
+      <div class="joinNote">只共享「昵称 + 位置 + 朝向」，通过公共 MQTT 中继（broker.emqx.io）转发，不注册、不采集其他信息。</div>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div id="loadBox">
+      <div id="loadTitle">正在载入地球…</div>
+      <div id="loadBar"><div id="loadFill"></div></div>
+      <div id="loadSub"></div>
+      <div id="loadErr"></div>
+      <button id="retryBtn" class="wide" style="display:none">重试</button>
+    </div>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="mqtt.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

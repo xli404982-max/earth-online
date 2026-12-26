@@ -1,0 +1,2864 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>自由城市 · 3D 商店与住宅</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<style>
+  :root{
+    --bg:#06090e; --glass:rgba(8,14,20,.78); --line:rgba(160,210,255,.18);
+    --ink:#eef7ff; --dim:rgba(210,232,250,.66); --accent:#6fe3a8; --gold:#ffd479;
+    --warn:#ff8f6b; --blue:#7fc8ff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"PingFang SC","Noto Sans SC",sans-serif;user-select:none}
+  #app{position:fixed;inset:0}
+  canvas{display:block;touch-action:none}
+  #loading{position:fixed;inset:0;z-index:99;background:#06090e;display:grid;place-items:center;
+    font-size:11px;letter-spacing:.24em;color:rgba(190,225,210,.65);text-align:center;line-height:2}
+
+  /* 顶部信息 */
+  #hud{position:fixed;left:10px;top:10px;z-index:20;display:flex;flex-direction:column;gap:6px;
+    pointer-events:none}
+  .hudRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .pill{padding:6px 10px;border-radius:999px;background:var(--glass);
+    border:1px solid var(--line);backdrop-filter:blur(12px);
+    font-size:10.5px;letter-spacing:.06em;color:var(--ink);text-shadow:0 1px 4px #000}
+  .pill b{color:var(--gold)}
+  .pill.green b{color:var(--accent)}
+  #cartPill{display:none}
+
+  /* 右上按钮 */
+  #topBtns{position:fixed;right:10px;top:10px;z-index:22;display:flex;gap:6px;flex-wrap:wrap;
+    justify-content:flex-end;max-width:62vw}
+  .tbtn{padding:7px 10px;border-radius:11px;border:1px solid var(--line);
+    background:var(--glass);backdrop-filter:blur(12px);color:var(--ink);
+    font-size:10.5px;letter-spacing:.04em;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+  .tbtn:active{transform:scale(.95)}
+
+  /* 附近交互列表（和平精英式：靠近弹出，点一下交互，不挡摇杆/视角） */
+  #nearWrap{position:fixed;right:10px;top:44%;transform:translateY(-50%);z-index:26;
+    display:none;flex-direction:column;gap:6px;align-items:flex-end;max-width:66vw;
+    pointer-events:none}
+  #nearWrap.on{display:flex}
+  #nearHead{font-size:9.5px;letter-spacing:.16em;color:rgba(230,245,255,.8);
+    background:rgba(8,14,20,.5);padding:3px 8px;border-radius:999px}
+  .nearBtn{pointer-events:auto;display:block;text-align:left;max-width:64vw;
+    padding:8px 11px;border-radius:12px;border:1px solid rgba(111,227,168,.5);
+    background:rgba(8,20,18,.92);color:#eafff4;font-size:11.5px;line-height:1.35;
+    box-shadow:0 6px 18px rgba(0,0,0,.45);animation:nearIn .16s ease-out}
+  .nearBtn b{display:block;font-weight:600}
+  .nearBtn small{display:block;font-size:9.5px;color:var(--dim);margin-top:2px}
+  .nearBtn:active{transform:scale(.96);background:rgba(16,40,32,.95)}
+  @keyframes nearIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+
+  /* 摇杆 */
+  #joyBase{position:fixed;left:20px;bottom:24px;z-index:28;width:118px;height:118px;
+    border-radius:50%;touch-action:none;display:none;
+    background:radial-gradient(circle,rgba(140,190,255,.16),rgba(140,190,255,.04) 65%,transparent 72%);
+    border:1px solid rgba(160,210,255,.3);
+    box-shadow:inset 0 0 18px rgba(120,180,255,.18)}
+  #joyKnob{position:fixed;width:54px;height:54px;border-radius:50%;
+    background:rgba(140,190,255,.38);border:1px solid rgba(190,230,255,.65);
+    pointer-events:none;z-index:29;display:none;
+    box-shadow:0 0 14px rgba(120,180,255,.5)}
+  @media (pointer:coarse){ #joyBase,#joyKnob{display:block} }
+
+  /* 抽屉 */
+  #drawerMask{position:fixed;inset:0;z-index:45;background:rgba(2,6,5,.58);
+    backdrop-filter:blur(4px);display:none}
+  #drawerMask.on{display:block}
+  #drawer{position:fixed;left:0;right:0;bottom:0;z-index:46;max-height:76vh;
+    background:linear-gradient(180deg,#0d1714,#08110e);
+    border-top:1px solid var(--line);border-radius:20px 20px 0 0;
+    padding:14px 14px calc(18px + env(safe-area-inset-bottom));
+    transform:translateY(102%);transition:transform .28s ease;
+    display:flex;flex-direction:column;gap:10px}
+  #drawer.on{transform:translateY(0)}
+  .drawerHead{display:flex;align-items:center;justify-content:space-between}
+  .drawerHead h3{margin:0;font-size:13px;letter-spacing:.14em;color:var(--accent);font-weight:600}
+  .xbtn{width:30px;height:30px;border-radius:10px;border:1px solid var(--line);
+    background:rgba(255,255,255,.05);color:var(--ink);font-size:15px}
+  #drawerBody{overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:11px;line-height:1.8}
+  .card{background:rgba(255,255,255,.035);border:1px solid var(--line);
+    border-radius:14px;padding:12px;margin-bottom:10px}
+  .card h4{margin:0 0 8px;font-size:11.5px;letter-spacing:.1em;color:var(--gold);font-weight:600}
+  .muted{color:var(--dim);font-size:10.5px;line-height:1.7}
+  .item{display:flex;justify-content:space-between;align-items:center;
+    padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  .item:last-child{border-bottom:0}
+  .btn{padding:8px 12px;border-radius:10px;border:1px solid var(--line);
+    background:rgba(255,255,255,.06);color:var(--ink);font-size:10.5px}
+  .btn.primary{background:linear-gradient(135deg,#2f9b6c,#6fe3a8);color:#07120d;
+    border-color:transparent;font-weight:700}
+  .btn.warn{background:rgba(255,143,107,.14);color:var(--warn);border-color:rgba(255,143,107,.3)}
+  #toast{position:fixed;left:50%;bottom:184px;transform:translateX(-50%);
+    z-index:60;padding:8px 16px;border-radius:999px;background:rgba(8,18,14,.95);
+    border:1px solid var(--line);font-size:10.5px;color:var(--ink);
+    opacity:0;transition:.25s;pointer-events:none;white-space:nowrap;max-width:88vw;
+    overflow:hidden;text-overflow:ellipsis}
+  #toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="loading">正在生成自由城市<br/><span style="opacity:.5">程序化建筑 · 可进入商店与住宅</span></div>
+
+<div id="hud">
+  <div class="hudRow">
+    <div class="pill">金币 <b id="coinLabel">¥0</b></div>
+    <div class="pill" id="timePill">黄昏 · 18:20</div>
+    <div class="pill green" id="areaPill">城市街区</div>
+    <div class="pill" id="cartPill">购物车 <b id="cartLabel">¥0</b></div>
+    <div class="pill" id="fpsPill">-- FPS</div>
+  </div>
+</div>
+
+<div id="topBtns">
+  <button class="tbtn" id="btnTime">时间</button>
+  <button class="tbtn" id="btnWeather">天气</button>
+  <button class="tbtn" id="btnQuality">画质 高</button>
+  <button class="tbtn" id="btnBag">背包</button>
+  <button class="tbtn" id="btnHelp">帮助</button>
+</div>
+
+<div id="nearWrap">
+  <div id="nearHead">附近 · 点一下</div>
+  <div id="nearList"></div>
+</div>
+
+<div id="joyBase"></div>
+<div id="joyKnob"></div>
+
+<div id="drawerMask"></div>
+<div id="drawer">
+  <div class="drawerHead">
+    <h3 id="drawerTitle">背包</h3>
+    <button class="xbtn" id="drawerClose">×</button>
+  </div>
+  <div id="drawerBody"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  window.__booted = false;
+  window.__bootFail = function(msg){
+    if(window.__booted) return;
+    var el = document.getElementById('loading');
+    if(!el) return;
+    el.innerHTML =
+      '<div style="padding:22px;max-width:350px;line-height:1.9;letter-spacing:.06em;font-size:12px;color:#ffd0c0">' +
+      '城市加载失败<br><span style="display:block;margin-top:8px;color:rgba(255,220,200,.78);font-size:11px;word-break:break-word">' +
+      String(msg) + '</span><span style="display:block;margin-top:10px;opacity:.5;font-size:10px">检查网络 / 换 CDN / 确认浏览器支持 WebGL</span></div>';
+  };
+  window.addEventListener('error', function(e){
+    if(e && e.target && e.target.tagName === 'SCRIPT'){
+      window.__bootFail('脚本加载失败：' + (e.target.src || '未知'));
+    } else if(e && e.message){
+      window.__bootFail('运行错误：' + e.message);
+    }
+  }, true);
+  window.addEventListener('unhandledrejection', function(e){
+    var r = e && e.reason;
+    window.__bootFail('异步错误：' + (r && r.message ? r.message : String(r)));
+  });
+  setTimeout(function(){
+    if(!window.__booted){
+      window.__bootFail('加载超时（20 秒）：可能 CDN 不可达或 WebGL 未启用');
+    }
+  }, 20000);
+})();
+</script>
+
+<script type="module">
+const CDNS = [
+  './three.module.js',
+  'https://unpkg.com/three@0.160.0/build/three.module.js',
+  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+  'https://cdn.staticfile.org/three.js/0.160.0/three.module.js',
+  'https://lib.baomitu.com/three.js/0.160.0/three.module.js'
+];
+function withTimeout(p, ms){
+  return Promise.race([p, new Promise((_, rej)=>setTimeout(()=>rej(new Error('timeout')), ms))]);
+}
+let THREE = null;
+for(const url of CDNS){
+  try{
+    const mod = await withTimeout(import(url), 8000);
+    if(mod && mod.WebGLRenderer){ THREE = mod; console.info('Three loaded', url); break; }
+  }catch(e){ console.warn('CDN fail', url, e && e.message); }
+}
+if(!THREE){
+  window.__bootFail('Three.js 核心库加载失败');
+} else {
+  try{
+    run(THREE);
+    window.__booted = true;
+    const l = document.getElementById('loading');
+    if(l) l.style.display = 'none';
+  }catch(e){
+    console.error(e);
+    window.__bootFail('初始化异常：' + (e && e.message ? e.message : e));
+  }
+}
+
+function run(THREE){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+  const lerp = (a,b,t) => a + (b-a)*t;
+  const smoothstep = (a,b,x) => { const t = clamp((x-a)/(b-a||1e-6),0,1); return t*t*(3-2*t); };
+  const rand = (a,b) => a + Math.random()*(b-a);
+
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const coarse = matchMedia('(pointer:coarse)').matches;
+
+  let toastTimer = null;
+  function toast(t){
+    const el = $('toast'); el.textContent = t; el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>el.classList.remove('on'), 1300);
+  }
+
+  /* ==================== 渲染器 ==================== */
+  const appEl = $('app');
+  let renderer;
+  try{
+    renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference:'high-performance' });
+  }catch(e){
+    throw new Error('WebGL 创建失败：' + (e && e.message ? e.message : e));
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  appEl.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const fogColor = new THREE.Color(0x121826);
+  scene.fog = new THREE.FogExp2(fogColor, 0.0022);
+
+  const camera = new THREE.PerspectiveCamera(56, window.innerWidth/window.innerHeight, 0.1, 900);
+  camera.position.set(0, 7, 16);
+
+  /* 自建 PMREM 环境 */
+  function makeEnvTexture(){
+    try{
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x1c2434);
+      const colors = [0xffb070, 0x6f8fd0, 0x2f6a5a, 0xd98a56, 0x7a5a8a, 0x4a7aa8, 0xffffff];
+      for(let i=0;i<7;i++){
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(16,16),
+          new THREE.MeshBasicMaterial({ color: colors[i], side: THREE.DoubleSide })
+        );
+        const a = i / 7 * Math.PI * 2;
+        m.position.set(Math.cos(a)*10, (i%2? 6 : -4), Math.sin(a)*10);
+        m.lookAt(0,0,0);
+        envScene.add(m);
+      }
+      const rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return rt.texture;
+    }catch(e){ console.warn('PMREM fail', e); return null; }
+  }
+  const envTex = makeEnvTexture();
+  if(envTex) scene.environment = envTex;
+
+  /* ==================== 程序化纹理工具 ==================== */
+  const texCache = {};
+  function canvasTexture(key, w, h, draw, opts){
+    if(texCache[key]) return texCache[key];
+    opts = opts || {};
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    draw(x, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = opts.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    if(opts.repeat && opts.repeat !== 1){
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(opts.repeat, opts.repeat);
+    }
+    texCache[key] = t;
+    return t;
+  }
+
+  function makeNoiseNormal(size){
+    return canvasTexture('noiseNormal'+size, size, size, (x)=>{
+      const img = x.createImageData(size, size);
+      for(let i=0;i<size*size;i++){
+        img.data[i*4]   = (0.5 + (Math.random()-0.5)*0.22) * 255;
+        img.data[i*4+1] = (0.5 + (Math.random()-0.5)*0.22) * 255;
+        img.data[i*4+2] = 255;
+        img.data[i*4+3] = 255;
+      }
+      x.putImageData(img, 0, 0);
+    }, { srgb:false });
+  }
+  const noiseNormal = makeNoiseNormal(256);
+
+  function makeWallTexture(key, base, brick){
+    return canvasTexture(key, 256, 256, (x)=>{
+      x.fillStyle = base; x.fillRect(0,0,256,256);
+      for(let i=0;i<900;i++){
+        const v = Math.random()*30;
+        x.fillStyle = 'rgba(' + (v|0) + ',' + (v|0) + ',' + (v|0) + ',0.08)';
+        x.fillRect(Math.random()*256, Math.random()*256, 2, 2);
+      }
+      if(brick){
+        x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 1;
+        for(let y=0;y<256;y+=16){
+          x.beginPath(); x.moveTo(0,y); x.lineTo(256,y); x.stroke();
+          for(let xx=(y/16%2)*16; xx<256; xx+=32){
+            x.beginPath(); x.moveTo(xx,y); x.lineTo(xx,y+16); x.stroke();
+          }
+        }
+      }
+    }, { repeat: 2 });
+  }
+
+  function makeFloorTexture(key, type){
+    return canvasTexture(key, 512, 512, (x)=>{
+      if(type === 'wood'){
+        x.fillStyle = '#6b4a2e'; x.fillRect(0,0,512,512);
+        for(let i=0;i<12;i++){
+          const y = i*512/12;
+          x.fillStyle = 'rgba(' + (80+Math.random()*40) + ',' + (50+Math.random()*30) + ',20,0.35)';
+          x.fillRect(0, y, 512, 512/12-2);
+          x.strokeStyle = 'rgba(20,10,0,.35)'; x.lineWidth = 2;
+          x.beginPath(); x.moveTo(0,y); x.lineTo(512,y); x.stroke();
+          x.beginPath(); x.moveTo((i*97)%512, y); x.lineTo((i*97)%512, y+512/12); x.stroke();
+        }
+        for(let i=0;i<600;i++){
+          x.fillStyle = 'rgba(255,220,170,0.04)';
+          x.fillRect(Math.random()*512, Math.random()*512, 2, 8);
+        }
+      } else {
+        x.fillStyle = '#c9c6bd'; x.fillRect(0,0,512,512);
+        const s = 64;
+        for(let yy=0; yy<512; yy+=s){
+          for(let xx=0; xx<512; xx+=s){
+            const dark = ((xx/s + yy/s) % 2 === 0);
+            x.fillStyle = dark ? '#b7b3a8' : '#d6d3c9';
+            x.fillRect(xx+1, yy+1, s-2, s-2);
+          }
+        }
+        x.strokeStyle = 'rgba(0,0,0,.12)'; x.lineWidth = 2;
+        for(let i=0;i<=512;i+=s){
+          x.beginPath(); x.moveTo(i,0); x.lineTo(i,512); x.stroke();
+          x.beginPath(); x.moveTo(0,i); x.lineTo(512,i); x.stroke();
+        }
+      }
+    }, { repeat: 3 });
+  }
+
+  function makeBookshelfTexture(){
+    return canvasTexture('bookshelf', 512, 512, (x)=>{
+      x.fillStyle = '#3a2a1c'; x.fillRect(0,0,512,512);
+      for(let row=0; row<6; row++){
+        const y = 16 + row*82;
+        x.fillStyle = '#22160d'; x.fillRect(8, y+64, 496, 10);
+        let xx = 14;
+        while(xx < 490){
+          const w = 8 + Math.random()*16;
+          const h = 40 + Math.random()*20;
+          const hue = Math.floor(Math.random()*360);
+          x.fillStyle = 'hsl(' + hue + ',45%,42%)';
+          x.fillRect(xx, y + (64-h), w, h);
+          x.fillStyle = 'rgba(255,255,255,.2)';
+          x.fillRect(xx+2, y+(64-h)+6, w-4, 2);
+          xx += w + 2;
+        }
+      }
+    });
+  }
+
+  function makeProductTexture(name, colorHex){
+    const key = 'prod_' + name + '_' + colorHex;
+    return canvasTexture(key, 128, 128, (x)=>{
+      const col = '#' + colorHex.toString(16).padStart(6,'0');
+      x.fillStyle = col; x.fillRect(0,0,128,128);
+      x.fillStyle = 'rgba(255,255,255,.92)';
+      x.fillRect(10, 34, 108, 58);
+      x.fillStyle = '#1a1a1a';
+      x.font = 'bold 22px "PingFang SC","Microsoft YaHei",sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      const str = String(name).slice(0,4);
+      x.fillText(str, 64, 56);
+      x.font = '12px sans-serif';
+      x.fillStyle = 'rgba(0,0,0,.55)';
+      x.fillText('¥', 64, 78);
+    });
+  }
+
+  function makeSignTexture(name, sub, bg){
+    return canvasTexture('sign_'+name, 512, 128, (x)=>{
+      x.fillStyle = bg; x.fillRect(0,0,512,128);
+      x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 5;
+      x.strokeRect(6,6,500,116);
+      x.fillStyle = '#ffffff';
+      x.font = 'bold 52px "PingFang SC","Microsoft YaHei",sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(name, 256, 54);
+      x.font = '22px "PingFang SC","Microsoft YaHei",sans-serif';
+      x.fillStyle = 'rgba(255,255,255,.86)';
+      x.fillText(sub, 256, 98);
+    });
+  }
+
+  function makeShopFacadeTextures(shop){
+    const W = 1024, H = 512;
+    const wallColor = shop.wallColor;
+    const map = canvasTexture('facade_map_'+shop.id, W, H, (x)=>{
+      x.fillStyle = wallColor; x.fillRect(0,0,W,H);
+      // 墙体噪点
+      for(let i=0;i<1800;i++){
+        x.fillStyle = 'rgba(0,0,0,' + (Math.random()*0.06) + ')';
+        x.fillRect(Math.random()*W, Math.random()*H, 3, 3);
+      }
+      // 上部楼层 0..58%
+      const upperBottom = H*0.58;
+      // 楼层分隔线
+      x.fillStyle = 'rgba(0,0,0,.16)';
+      x.fillRect(0, upperBottom-8, W, 8);
+      // 上层窗户
+      const winY = upperBottom*0.22;
+      const winH = upperBottom*0.52;
+      const cols = 4;
+      const margin = 60;
+      const wgap = (W - margin*2) / cols;
+      for(let i=0;i<cols;i++){
+        const wx = margin + i*wgap + wgap*0.14;
+        const ww = wgap*0.72;
+        // frame
+        x.fillStyle = '#2a3038'; x.fillRect(wx-5, winY-5, ww+10, winH+10);
+        // glass
+        const lit = Math.random() < 0.38;
+        x.fillStyle = lit ? '#ffdfa0' : '#253242';
+        x.fillRect(wx, winY, ww, winH);
+        if(lit){
+          x.fillStyle = 'rgba(255,255,255,.18)';
+          x.fillRect(wx, winY, ww, winH*0.35);
+        }
+        // mullion
+        x.strokeStyle = '#1b2028'; x.lineWidth = 5;
+        x.beginPath(); x.moveTo(wx+ww/2, winY); x.lineTo(wx+ww/2, winY+winH); x.stroke();
+        x.beginPath(); x.moveTo(wx, winY+winH/2); x.lineTo(wx+ww, winY+winH/2); x.stroke();
+        // AC
+        if(i%2===0){
+          x.fillStyle = '#9aa2aa'; x.fillRect(wx+ww-26, winY+winH+10, 36, 24);
+          x.fillStyle = '#596068'; x.fillRect(wx+ww-21, winY+winH+15, 26, 14);
+        }
+      }
+      // 店招底带
+      const signTop = upperBottom;
+      const signH = H*0.12;
+      x.fillStyle = '#12171d'; x.fillRect(0, signTop, W, signH);
+      // 底层橱窗/门
+      const groundTop = signTop + signH;
+      const groundH = H - groundTop;
+      // 底墙
+      x.fillStyle = shop.baseColor || '#2b3138';
+      x.fillRect(0, groundTop, W, groundH);
+      // 橱窗玻璃 left/right
+      const doorW = W*0.12;
+      const doorX = W/2 - doorW/2;
+      // 左右橱窗
+      const glassY = groundTop + groundH*0.16;
+      const glassH = groundH*0.66;
+      const panels = [[40, doorX-30], [doorX+doorW+30, W-40]];
+      for(const [x0,x1] of panels){
+        x.fillStyle = '#0f151c'; x.fillRect(x0, glassY-6, x1-x0, glassH+12);
+        const grad = x.createLinearGradient(0, glassY, 0, glassY+glassH);
+        grad.addColorStop(0, '#ffe6b0');
+        grad.addColorStop(0.5, '#6a7a86');
+        grad.addColorStop(1, '#3b4a56');
+        x.fillStyle = grad;
+        x.fillRect(x0, glassY, x1-x0, glassH);
+        // 橱窗内商品剪影
+        x.fillStyle = 'rgba(30,20,10,.55)';
+        for(let k=0;k<5;k++){
+          const px = x0 + 18 + k*(x1-x0)/5.2;
+          const ph = glassH*(0.25 + Math.random()*0.25);
+          x.fillRect(px, glassY+glassH-ph, (x1-x0)/8, ph);
+        }
+        // 窗框竖线
+        x.strokeStyle = '#1c222a'; x.lineWidth = 8;
+        for(let k=1;k<3;k++){
+          const mx = x0 + (x1-x0)*k/3;
+          x.beginPath(); x.moveTo(mx, glassY); x.lineTo(mx, glassY+glassH); x.stroke();
+        }
+        // 反光
+        x.fillStyle = 'rgba(255,255,255,.12)';
+        x.beginPath();
+        x.moveTo(x0, glassY+glassH*0.1);
+        x.lineTo(x0+(x1-x0)*0.45, glassY);
+        x.lineTo(x0+(x1-x0)*0.62, glassY);
+        x.lineTo(x0, glassY+glassH*0.55);
+        x.closePath(); x.fill();
+      }
+      // 门洞
+      x.fillStyle = '#151a20';
+      x.fillRect(doorX, groundTop + groundH*0.12, doorW, groundH*0.88);
+      x.fillStyle = '#0c1117';
+      x.fillRect(doorX+4, groundTop + groundH*0.12+4, doorW-8, groundH*0.88-4);
+      // 地脚线
+      x.fillStyle = 'rgba(0,0,0,.35)';
+      x.fillRect(0, H-10, W, 10);
+    });
+    const emissive = canvasTexture('facade_emi_'+shop.id, W, H, (x)=>{
+      x.fillStyle = '#000'; x.fillRect(0,0,W,H);
+      const upperBottom = H*0.58;
+      const winY = upperBottom*0.22;
+      const winH = upperBottom*0.52;
+      const cols = 4;
+      const margin = 60;
+      const wgap = (W - margin*2) / cols;
+      for(let i=0;i<cols;i++){
+        if(Math.random() < 0.42){
+          const wx = margin + i*wgap + wgap*0.14;
+          const ww = wgap*0.72;
+          x.fillStyle = 'rgba(255,210,130,0.85)';
+          x.fillRect(wx, winY, ww, winH);
+        }
+      }
+      const signTop = upperBottom;
+      const signH = H*0.12;
+      const groundTop = signTop + signH;
+      const groundH = H - groundTop;
+      const doorW = W*0.12;
+      const doorX = W/2 - doorW/2;
+      const glassY = groundTop + groundH*0.16;
+      const glassH = groundH*0.66;
+      const panels = [[40, doorX-30], [doorX+doorW+30, W-40]];
+      for(const [x0,x1] of panels){
+        const grad = x.createLinearGradient(0, glassY, 0, glassY+glassH);
+        grad.addColorStop(0, 'rgba(255,220,150,0.75)');
+        grad.addColorStop(0.6, 'rgba(190,150,100,0.35)');
+        grad.addColorStop(1, 'rgba(80,70,60,0.2)');
+        x.fillStyle = grad;
+        x.fillRect(x0, glassY, x1-x0, glassH);
+      }
+      x.fillStyle = 'rgba(255,210,140,0.4)';
+      x.fillRect(doorX, groundTop + groundH*0.12, doorW, groundH*0.88);
+    });
+    return { map, emissive };
+  }
+
+  function makeDoorTexture(){
+    return canvasTexture('doorTex', 128, 256, (x)=>{
+      x.fillStyle = '#252b33'; x.fillRect(0,0,128,256);
+      x.fillStyle = '#3a4b5c'; x.fillRect(10,14,108,228);
+      const grad = x.createLinearGradient(0,14,0,242);
+      grad.addColorStop(0, '#9fc4dd');
+      grad.addColorStop(0.5, '#4c6a82');
+      grad.addColorStop(1, '#26394a');
+      x.fillStyle = grad;
+      x.fillRect(16,20,96,216);
+      x.strokeStyle = '#1a2027'; x.lineWidth = 6;
+      x.strokeRect(16,20,96,216);
+      x.beginPath(); x.moveTo(64,20); x.lineTo(64,236); x.stroke();
+      x.fillStyle = '#d9d9d9'; x.fillRect(104, 118, 6, 42);
+      x.fillStyle = 'rgba(255,255,255,.18)';
+      x.beginPath(); x.moveTo(20,40); x.lineTo(60,20); x.lineTo(60,90); x.lineTo(20,120); x.closePath(); x.fill();
+    });
+  }
+
+  function makeAwningTexture(bg){
+    return canvasTexture('awning_'+bg, 256, 64, (x)=>{
+      x.fillStyle = bg; x.fillRect(0,0,256,64);
+      x.fillStyle = 'rgba(255,255,255,.8)';
+      for(let i=0;i<8;i++){
+        if(i%2===0) x.fillRect(i*32, 0, 32, 64);
+      }
+      x.fillStyle = 'rgba(0,0,0,.16)';
+      x.fillRect(0,56,256,8);
+    }, { repeat: 1 });
+  }
+
+  function makeGroundTexture(){
+    const key = 'groundTex';
+    if(texCache[key]) return texCache[key];
+    const size = 2048;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const x = c.getContext('2d');
+    const WORLD = 700, HALF = 350;
+    const mx = v => (v + HALF) / WORLD * size;
+    const mw = v => v / WORLD * size;
+
+    // 基底
+    x.fillStyle = '#141920'; x.fillRect(0,0,size,size);
+
+    const ROADS = [-240,-160,-80,0,80,160,240];
+    const BLOCK_X = [-200,-120,-40,40,120];
+    const BLOCK_Z = [-200,-120,-40,40,120,200];
+    const PARKS = [
+      {x:-120,z:-120},{x:-120,z:120},{x:120,z:120},
+      {x:-200,z:120},{x:-200,z:-200},{x:40,z:200}
+    ];
+
+    // 街区底（人行道）
+    for(const cx of BLOCK_X){
+      for(const cz of BLOCK_Z){
+        const bx = mx(cx-33), bz = mx(cz-33), bw = mw(66);
+        x.fillStyle = '#555a5c';
+        x.fillRect(bx, bz, bw, bw);
+        // 人行道砖纹
+        x.strokeStyle = 'rgba(0,0,0,.12)'; x.lineWidth = 1;
+        for(let i=0;i<=66;i+=6){
+          x.beginPath(); x.moveTo(bx+mw(i), bz); x.lineTo(bx+mw(i), bz+bw); x.stroke();
+          x.beginPath(); x.moveTo(bx, bz+mw(i)); x.lineTo(bx+bw, bz+mw(i)); x.stroke();
+        }
+        // 内部地块
+        const ix = mx(cx-27), iz = mx(cz-27), iw = mw(54);
+        x.fillStyle = '#272c31';
+        x.fillRect(ix, iz, iw, iw);
+        // 公园
+        if(PARKS.some(p=>p.x===cx && p.z===cz)){
+          x.fillStyle = '#2e4a2c';
+          x.fillRect(ix, iz, iw, iw);
+          // 步道
+          x.strokeStyle = 'rgba(205,190,160,.55)'; x.lineWidth = mw(2.5);
+          x.beginPath(); x.moveTo(ix+iw*0.5, iz+4); x.lineTo(ix+iw*0.5, iz+iw-4); x.stroke();
+          x.beginPath(); x.moveTo(ix+4, iz+iw*0.5); x.lineTo(ix+iw-4, iz+iw*0.5); x.stroke();
+          // 树影草地
+          for(let k=0;k<160;k++){
+            x.fillStyle = 'rgba(40,80,40,' + (0.1+Math.random()*0.12) + ')';
+            x.beginPath();
+            x.arc(ix+Math.random()*iw, iz+Math.random()*iw, 2+Math.random()*6, 0, 6.283);
+            x.fill();
+          }
+        }
+      }
+    }
+
+    // 道路
+    x.fillStyle = '#20262d';
+    for(const r of ROADS){
+      x.fillRect(mx(r-7), 0, mw(14), size);
+      x.fillRect(0, mx(r-7), size, mw(14));
+    }
+    // 道路边线
+    x.strokeStyle = 'rgba(230,230,210,.22)'; x.lineWidth = mw(0.25);
+    for(const r of ROADS){
+      x.beginPath(); x.moveTo(mx(r-7),0); x.lineTo(mx(r-7),size); x.stroke();
+      x.beginPath(); x.moveTo(mx(r+7),0); x.lineTo(mx(r+7),size); x.stroke();
+      x.beginPath(); x.moveTo(0,mx(r-7)); x.lineTo(size,mx(r-7)); x.stroke();
+      x.beginPath(); x.moveTo(0,mx(r+7)); x.lineTo(size,mx(r+7)); x.stroke();
+    }
+    // 车道虚线
+    x.strokeStyle = 'rgba(235,210,120,.6)';
+    x.lineWidth = mw(0.32);
+    x.setLineDash([mw(2.4), mw(3.2)]);
+    for(const r of ROADS){
+      x.beginPath(); x.moveTo(mx(r),0); x.lineTo(mx(r),size); x.stroke();
+      x.beginPath(); x.moveTo(0,mx(r)); x.lineTo(size,mx(r)); x.stroke();
+    }
+    x.setLineDash([]);
+    // 斑马线
+    for(const rx of ROADS){
+      for(const rz of ROADS){
+        // 在交叉口四侧画斑马线
+        const sides = [
+          {x: rx, y: rz-10, w: 12, h: 3, horiz: true},
+          {x: rx, y: rz+10, w: 12, h: 3, horiz: true},
+          {x: rx-10, y: rz, w: 3, h: 12, horiz: false},
+          {x: rx+10, y: rz, w: 3, h: 12, horiz: false}
+        ];
+        for(const s of sides){
+          x.fillStyle = 'rgba(235,235,225,.55)';
+          if(s.horiz){
+            for(let k=-6;k<6;k+=1.6){
+              x.fillRect(mx(s.x+k), mx(s.y-1.2), mw(0.8), mw(2.4));
+            }
+          } else {
+            for(let k=-6;k<6;k+=1.6){
+              x.fillRect(mx(s.x-1.2), mx(s.y+k), mw(2.4), mw(0.8));
+            }
+          }
+        }
+      }
+    }
+
+    // 河岸步道 + 河底
+    x.fillStyle = '#6d6b66';
+    x.fillRect(mx(196), 0, mw(14), size);
+    x.strokeStyle = 'rgba(0,0,0,.16)'; x.lineWidth = 1;
+    for(let z=-350; z<350; z+=6){
+      x.beginPath(); x.moveTo(mx(196), mx(z)); x.lineTo(mx(210), mx(z)); x.stroke();
+    }
+    x.fillStyle = '#122536';
+    x.fillRect(mx(210), 0, mw(140), size);
+
+    // 井盖/污渍/裂缝
+    for(let i=0;i<700;i++){
+      x.fillStyle = 'rgba(0,0,0,' + (Math.random()*0.08) + ')';
+      const px = Math.random()*size, py = Math.random()*size;
+      x.beginPath(); x.arc(px, py, 2+Math.random()*8, 0, 6.283); x.fill();
+    }
+    for(let i=0;i<40;i++){
+      const px = Math.random()*size, py = Math.random()*size;
+      x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 1.2;
+      x.beginPath(); x.moveTo(px,py);
+      let cx = px, cy = py;
+      for(let k=0;k<5;k++){
+        cx += (Math.random()-0.5)*30; cy += (Math.random()-0.5)*30;
+        x.lineTo(cx,cy);
+      }
+      x.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    texCache[key] = t;
+    return t;
+  }
+
+  function makeRoughTexture(){
+    return canvasTexture('roughTex', 512, 512, (x)=>{
+      x.fillStyle = '#b8b8b8'; x.fillRect(0,0,512,512);
+      for(let i=0;i<6000;i++){
+        const v = 140 + Math.random()*90;
+        x.fillStyle = 'rgba(' + (v|0) + ',' + (v|0) + ',' + (v|0) + ',0.12)';
+        x.fillRect(Math.random()*512, Math.random()*512, 2, 2);
+      }
+    }, { srgb:false, repeat: 16 });
+  }
+
+  function makeGlowTexture(){
+    return canvasTexture('glow', 128, 128, (x)=>{
+      const g = x.createRadialGradient(64,64,0,64,64,64);
+      g.addColorStop(0, 'rgba(255,235,190,1)');
+      g.addColorStop(0.35, 'rgba(255,210,140,0.55)');
+      g.addColorStop(1, 'rgba(255,180,90,0)');
+      x.fillStyle = g; x.fillRect(0,0,128,128);
+    });
+  }
+
+  /* ==================== 场景与光照 ==================== */
+  const groundTex = makeGroundTexture();
+  const roughTex = makeRoughTexture();
+  const glowTex = makeGlowTexture();
+
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite:false, fog:false,
+    uniforms:{
+      uTop:{ value:new THREE.Color(0x1c1630) },
+      uMid:{ value:new THREE.Color(0x8a3f5c) },
+      uBot:{ value:new THREE.Color(0xd98a56) },
+      uSunDir:{ value:new THREE.Vector3(-0.5,0.2,0.4) },
+      uNight:{ value:0 }
+    },
+    vertexShader:`
+      varying vec3 vDir;
+      void main(){
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+      }`,
+    fragmentShader:`
+      uniform vec3 uTop,uMid,uBot,uSunDir;
+      uniform float uNight;
+      varying vec3 vDir;
+      void main(){
+        float h = clamp(vDir.y*0.5+0.5, 0.0, 1.0);
+        vec3 col = mix(uBot,uMid,smoothstep(0.0,0.5,h));
+        col = mix(col,uTop,smoothstep(0.5,1.0,h));
+        float sun = max(dot(normalize(vDir), normalize(uSunDir)),0.0);
+        col += vec3(1.0,0.72,0.38) * pow(sun, 180.0) * 1.2 * (1.0-uNight*0.6);
+        gl_FragColor = vec4(col,1.0);
+      }`
+  });
+  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(700, 28, 18), skyMat);
+  scene.add(skyMesh);
+
+  /* 星星 */
+  const starGeo = new THREE.BufferGeometry();
+  {
+    const N = 800;
+    const p = new Float32Array(N*3);
+    for(let i=0;i<N;i++){
+      const th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random()-1);
+      const R = 600;
+      p[i*3] = Math.sin(ph)*Math.cos(th)*R;
+      p[i*3+1] = Math.abs(Math.cos(ph))*R;
+      p[i*3+2] = Math.sin(ph)*Math.sin(th)*R;
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  }
+  const starMat = new THREE.PointsMaterial({
+    color:0xd8e8ff, size:1.6, sizeAttenuation:true,
+    transparent:true, opacity:0, depthWrite:false, fog:false
+  });
+  const stars = new THREE.Points(starGeo, starMat);
+  scene.add(stars);
+
+  const hemi = new THREE.HemisphereLight(0x8fb0e0, 0x0c1016, 0.55);
+  scene.add(hemi);
+  const keyLight = new THREE.DirectionalLight(0xffc080, 2.0);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
+  keyLight.shadow.camera.near = 1;
+  keyLight.shadow.camera.far = 300;
+  keyLight.shadow.camera.left = -65;
+  keyLight.shadow.camera.right = 65;
+  keyLight.shadow.camera.top = 65;
+  keyLight.shadow.camera.bottom = -65;
+  keyLight.shadow.bias = -0.0006;
+  keyLight.shadow.normalBias = 0.04;
+  scene.add(keyLight);
+  scene.add(keyLight.target);
+  const fillLight = new THREE.DirectionalLight(0x6f8fd0, 0.35);
+  fillLight.position.set(60, 80, 40);
+  scene.add(fillLight);
+
+  /* 地面 */
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: groundTex,
+    roughnessMap: roughTex,
+    roughness: 0.88,
+    metalness: 0.08,
+    normalMap: noiseNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35)
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(700,700,1,1), groundMat);
+  ground.rotation.x = -Math.PI/2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  /* 水 */
+  const waterNormal = noiseNormal.clone();
+  waterNormal.needsUpdate = true;
+  waterNormal.wrapS = waterNormal.wrapT = THREE.RepeatWrapping;
+  waterNormal.repeat.set(8, 16);
+  const waterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x153d58,
+    roughness: 0.08,
+    metalness: 0.45,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    transparent: true,
+    opacity: 0.94,
+    normalMap: waterNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45)
+  });
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(180,700,1,1), waterMat);
+  water.rotation.x = -Math.PI/2;
+  water.position.set(300, 0.04, 0);
+  water.receiveShadow = true;
+  scene.add(water);
+
+  /* ==================== 通用几何缓存 ==================== */
+  const UNIT_BOX = new THREE.BoxGeometry(1,1,1);
+  const UNIT_PLANE = new THREE.PlaneGeometry(1,1);
+
+  function addBox(parent, w,h,d, x,y,z, mat, opts){
+    opts = opts || {};
+    const m = new THREE.Mesh(UNIT_BOX, mat);
+    m.scale.set(w,h,d);
+    m.position.set(x,y,z);
+    if(opts.ry) m.rotation.y = opts.ry;
+    if(opts.rx) m.rotation.x = opts.rx;
+    if(opts.rz) m.rotation.z = opts.rz;
+    m.castShadow = opts.cast !== false;
+    m.receiveShadow = opts.receive !== false;
+    parent.add(m);
+    return m;
+  }
+  function addPlane(parent, w,h, x,y,z, mat, ry){
+    const m = new THREE.Mesh(UNIT_PLANE, mat);
+    m.scale.set(w,h,1);
+    m.position.set(x,y,z);
+    if(ry) m.rotation.y = ry;
+    parent.add(m);
+    return m;
+  }
+
+  /* ==================== 材质库 ==================== */
+  const wallTexA = makeWallTexture('wallA', '#8a8378', false);
+  const wallTexB = makeWallTexture('wallB', '#7a5a48', true);
+  const wallTexC = makeWallTexture('wallC', '#6b7280', false);
+
+  const metalMat = new THREE.MeshStandardMaterial({ color:0x8b939c, roughness:0.45, metalness:0.8 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color:0x2a3038, roughness:0.55, metalness:0.6 });
+  const woodMat = new THREE.MeshStandardMaterial({ color:0x6b4a2e, roughness:0.75, metalness:0.02 });
+  const lightWoodMat = new THREE.MeshStandardMaterial({ color:0xa98255, roughness:0.7, metalness:0.02 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color:0xe6e2da, roughness:0.8 });
+  const blackMat = new THREE.MeshStandardMaterial({ color:0x14161a, roughness:0.7 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x9fc8dd, roughness: 0.06, metalness: 0.0,
+    transparent: true, opacity: 0.35, clearcoat: 1.0, clearcoatRoughness: 0.04
+  });
+  const doorGlassMat = new THREE.MeshPhysicalMaterial({
+    color:0x7fa8c0, roughness:0.08, metalness:0.1,
+    transparent:true, opacity:0.55, clearcoat:1
+  });
+  const shelfMetalMat = new THREE.MeshStandardMaterial({ color:0xb8bec6, roughness:0.35, metalness:0.85 });
+  const counterMat = new THREE.MeshStandardMaterial({ color:0x7a5a3a, roughness:0.6 });
+  const counterTopMat = new THREE.MeshStandardMaterial({ color:0xd8d2c4, roughness:0.4, metalness:0.1 });
+  const fabricSofaMat = new THREE.MeshStandardMaterial({ color:0x3f5a6e, roughness:0.9 });
+  const bedSheetMat = new THREE.MeshStandardMaterial({ color:0xd8d8e0, roughness:0.95 });
+  const blanketMat = new THREE.MeshStandardMaterial({ color:0x5a6a8a, roughness:0.95 });
+  const rugMat = new THREE.MeshStandardMaterial({ color:0x7a4a3a, roughness:0.95 });
+  const ceilingMat = new THREE.MeshStandardMaterial({ color:0xe8e6e0, roughness:0.9 });
+  const lampWarmMat = new THREE.MeshBasicMaterial({ color: 0xffe6b8 });
+  const tvScreenMat = new THREE.MeshStandardMaterial({
+    color:0x0a141a, roughness:0.2, metalness:0.2,
+    emissive:0x3aa0ff, emissiveIntensity:0.0
+  });
+
+  const interiorFloorWood = new THREE.MeshStandardMaterial({
+    map: makeFloorTexture('floorWood','wood'),
+    roughness: 0.65, metalness: 0.04,
+    normalMap: noiseNormal, normalScale: new THREE.Vector2(0.3,0.3)
+  });
+  const interiorFloorTile = new THREE.MeshStandardMaterial({
+    map: makeFloorTexture('floorTile','tile'),
+    roughness: 0.5, metalness: 0.08,
+    normalMap: noiseNormal, normalScale: new THREE.Vector2(0.25,0.25)
+  });
+  const interiorWallMat = new THREE.MeshStandardMaterial({
+    map: wallTexA, color:0xddd6cc, roughness:0.9
+  });
+  const interiorWallWarm = new THREE.MeshStandardMaterial({
+    map: wallTexA, color:0xd0b89a, roughness:0.9
+  });
+  const interiorWallCool = new THREE.MeshStandardMaterial({
+    map: wallTexC, color:0xc9d0da, roughness:0.9
+  });
+
+  const bookShelfTex = makeBookshelfTexture();
+  const bookShelfMat = new THREE.MeshStandardMaterial({
+    map: bookShelfTex, roughness: 0.75, metalness: 0.02
+  });
+
+  /* 商店门纹理 */
+  const doorTex = makeDoorTexture();
+  const exteriorDoorMat = new THREE.MeshStandardMaterial({
+    map: doorTex, roughness: 0.35, metalness: 0.2,
+    emissiveMap: doorTex, emissive: 0xffffff, emissiveIntensity: 0.35
+  });
+  const interiorDoorMat = exteriorDoorMat.clone();
+  interiorDoorMat.emissiveIntensity = 0.15;
+
+  /* ==================== 商店定义 ==================== */
+  const SHOPS = [
+    { id:'conv',    name:'好邻居便利店', sub:'24H CONVENIENCE', type:'conv',
+      x:-40, z:-24, face:1, width:20, depth:14, height:9.5,
+      wallColor:'#7c7468', baseColor:'#2b3a32', signBg:'#1f7a4a', doorColor:0x4a5a66 },
+    { id:'cafe',    name:'转角咖啡', sub:'COFFEE & BAKERY', type:'cafe',
+      x:40, z:-24, face:1, width:20, depth:14, height:9.5,
+      wallColor:'#8a7864', baseColor:'#3a2c22', signBg:'#7a4a22', doorColor:0x5a4030 },
+    { id:'clothes', name:'城市衣橱', sub:'FASHION STORE', type:'clothes',
+      x:-40, z:24, face:-1, width:20, depth:14, height:9.5,
+      wallColor:'#8f8a80', baseColor:'#3a3d42', signBg:'#5a3a7a', doorColor:0x3a3e48 },
+    { id:'book',    name:'纸页书店', sub:'BOOKS & STATIONERY', type:'book',
+      x:40, z:24, face:-1, width:20, depth:14, height:9.5,
+      wallColor:'#7a6a58', baseColor:'#3a2a1e', signBg:'#6a3a2a', doorColor:0x4a3528 },
+    { id:'house',   name:'我的住宅', sub:'HOME', type:'house',
+      x:120, z:-24, face:1, width:20, depth:14, height:9.5,
+      wallColor:'#8a8478', baseColor:'#3a3f46', signBg:'#3a5a6a', doorColor:0x3a4a58 }
+  ];
+
+  const facadeMats = [];
+  const signMats = [];
+  const outdoorColliders = [];
+  const outdoorInteractables = [];
+  const shopGroups = {};
+  const shopDoorPos = {};
+
+  function buildShopExterior(shop){
+    const g = new THREE.Group();
+    g.position.set(shop.x, 0, shop.z);
+    g.rotation.y = shop.face === -1 ? Math.PI : 0;
+    scene.add(g);
+    shopGroups[shop.id] = g;
+
+    const w = shop.width, d = shop.depth, h = shop.height;
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: wallTexA, color: new THREE.Color(shop.wallColor), roughness:0.85
+    });
+
+    // 主体外壳
+    const shell = addBox(g, w, h, d, 0, h/2, 0, wallMat, { receive:true, cast:true });
+
+    // 正立面纹理
+    const facTex = makeShopFacadeTextures(shop);
+    const facMat = new THREE.MeshStandardMaterial({
+      map: facTex.map,
+      emissiveMap: facTex.emissive,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.18,
+      roughness: 0.55,
+      metalness: 0.12
+    });
+    facadeMats.push(facMat);
+    const facade = addPlane(g, w, h, 0, h/2, d/2 + 0.03, facMat, 0);
+
+    // 招牌
+    const signTex = makeSignTexture(shop.name, shop.sub, shop.signBg);
+    const signMat = new THREE.MeshStandardMaterial({
+      map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.6,
+      roughness: 0.4, metalness: 0.1
+    });
+    signMats.push(signMat);
+    addPlane(g, w*0.62, 1.25, 0, h*0.58 + 0.62, d/2 + 0.09, signMat, 0);
+
+    // 遮阳篷
+    const awnMat = new THREE.MeshStandardMaterial({
+      map: makeAwningTexture(shop.signBg), roughness: 0.8
+    });
+    const awning = addBox(g, w*0.78, 0.14, 1.55, 0, h*0.58 - 0.05, d/2 + 0.78, awnMat, { rx: 0.18 });
+
+    // 门
+    const doorMesh = addBox(g, 1.8, 2.55, 0.12, 0, 1.33, d/2 + 0.16, exteriorDoorMat);
+
+    // 台阶
+    const stepMat = new THREE.MeshStandardMaterial({ color:0x8a8680, roughness:0.8 });
+    addBox(g, 2.6, 0.12, 1.0, 0, 0.06, d/2 + 0.65, stepMat);
+
+    // 屋顶
+    const roofMat = new THREE.MeshStandardMaterial({ color:0x30353c, roughness:0.8 });
+    addBox(g, w+0.5, 0.32, d+0.5, 0, h+0.16, 0, roofMat);
+    // 屋顶空调
+    addBox(g, 2.1, 0.95, 1.3, w*0.22, h+0.82, -d*0.18, darkMetalMat);
+    addBox(g, 1.4, 0.45, 0.9, -w*0.25, h+0.56, -d*0.1, metalMat);
+
+    // 门交互
+    g.updateMatrixWorld(true);
+    const doorWorld = new THREE.Vector3(0, 0, d/2 + 1.0).applyMatrix4(g.matrixWorld);
+    shopDoorPos[shop.id] = { x: doorWorld.x, z: doorWorld.z };
+    outdoorInteractables.push({
+      pos: { x: doorWorld.x, z: doorWorld.z },
+      radius: 2.9,
+      area: 'outdoor',
+      getLabel: () => '进入 ' + shop.name,
+      action: () => enterInterior(shop.id)
+    });
+
+    // 碰撞体
+    outdoorColliders.push({ x: shop.x, z: shop.z, hw: w/2 + 0.2, hd: d/2 + 0.2 });
+  }
+
+  /* ==================== 建造商店外观 ==================== */
+  SHOPS.forEach(buildShopExterior);
+
+  /* ==================== 通用建筑 InstancedMesh ==================== */
+  function makeWindowTextures(){
+    const W = 256, H = 512;
+    const map = canvasTexture('winMap', W, H, (x)=>{
+      x.fillStyle = '#6d6a64'; x.fillRect(0,0,W,H);
+      for(let i=0;i<1000;i++){
+        x.fillStyle = 'rgba(0,0,0,' + (Math.random()*0.06) + ')';
+        x.fillRect(Math.random()*W, Math.random()*H, 3, 3);
+      }
+      const cols = 4, rows = 8;
+      const cw = W/cols, ch = H/rows;
+      for(let r=0;r<rows;r++){
+        for(let c=0;c<cols;c++){
+          const lit = Math.random() < 0.3;
+          x.fillStyle = '#2a3038';
+          x.fillRect(c*cw+8, r*ch+10, cw-16, ch-26);
+          x.fillStyle = lit ? '#ffdf9c' : '#1a222c';
+          x.fillRect(c*cw+12, r*ch+14, cw-24, ch-34);
+          x.strokeStyle = '#1b2026'; x.lineWidth = 2;
+          x.beginPath(); x.moveTo(c*cw+cw/2, r*ch+14); x.lineTo(c*cw+cw/2, r*ch+ch-20); x.stroke();
+        }
+      }
+    });
+    const emissive = canvasTexture('winEmi', W, H, (x)=>{
+      x.fillStyle = '#000'; x.fillRect(0,0,W,H);
+      const cols = 4, rows = 8;
+      const cw = W/cols, ch = H/rows;
+      for(let r=0;r<rows;r++){
+        for(let c=0;c<cols;c++){
+          if(Math.random() < 0.35){
+            x.fillStyle = 'rgba(255,210,140,0.9)';
+            x.fillRect(c*cw+12, r*ch+14, cw-24, ch-34);
+          }
+        }
+      }
+    });
+    return { map, emissive };
+  }
+  const winTex = makeWindowTextures();
+
+  const genericMats = [];
+  const genericBuildingTypes = [
+    { h:14, repeat:2 },
+    { h:22, repeat:3 },
+    { h:30, repeat:4 },
+    { h:40, repeat:5 },
+    { h:52, repeat:7 }
+  ];
+
+  const CUSTOM_BLOCKS = SHOPS.map(s => ({ x: Math.round(s.x/80)*80, z: Math.round(s.z/80)*80 }));
+  // 更准确的定制块（-40,-40 等）
+  const customBlockSet = new Set(['-40,-40','40,-40','-40,40','40,40','120,-40']);
+  const parkSet = new Set(['-120,-120','-120,120','120,120','-200,120','-200,-200','40,200']);
+  const BLOCK_X = [-200,-120,-40,40,120];
+  const BLOCK_Z = [-200,-120,-40,40,120,200];
+
+  function buildGenericBuildings(){
+    const buckets = genericBuildingTypes.map(()=>[]);
+    for(const cx of BLOCK_X){
+      for(const cz of BLOCK_Z){
+        const key = cx + ',' + cz;
+        if(customBlockSet.has(key) || parkSet.has(key)) continue;
+        // 2x2 建筑
+        const offsets = [[-14,-14],[14,-14],[-14,14],[14,14]];
+        for(const [ox,oz] of offsets){
+          if(Math.random() < 0.18) continue;
+          const bx = cx + ox + rand(-2,2);
+          const bz = cz + oz + rand(-2,2);
+          const ti = Math.floor(Math.random() * genericBuildingTypes.length);
+          buckets[ti].push({ x:bx, z:bz });
+          outdoorColliders.push({ x:bx, z:bz, hw:8.0, hd:8.0 });
+        }
+      }
+    }
+    genericBuildingTypes.forEach((type, ti)=>{
+      const list = buckets[ti];
+      if(!list.length) return;
+      const geo = new THREE.BoxGeometry(15, type.h, 15);
+      geo.translate(0, type.h/2, 0);
+      const map = winTex.map.clone();
+      map.needsUpdate = true;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(1, type.repeat);
+      const emi = winTex.emissive.clone();
+      emi.needsUpdate = true;
+      emi.wrapS = emi.wrapT = THREE.RepeatWrapping;
+      emi.repeat.set(1, type.repeat);
+      const mat = new THREE.MeshStandardMaterial({
+        map,
+        emissiveMap: emi,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.08,
+        roughness: 0.8,
+        metalness: 0.15,
+        color: 0xffffff
+      });
+      genericMats.push(mat);
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const m4 = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const p = new THREE.Vector3();
+      const s = new THREE.Vector3(1,1,1);
+      const col = new THREE.Color();
+      list.forEach((b,i)=>{
+        p.set(b.x, 0, b.z);
+        q.identity();
+        m4.compose(p,q,s);
+        mesh.setMatrixAt(i, m4);
+        const v = 0.78 + Math.random()*0.22;
+        col.setRGB(v, v, v * (0.94 + Math.random()*0.1));
+        mesh.setColorAt(i, col);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if(mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      scene.add(mesh);
+    });
+  }
+  buildGenericBuildings();
+
+  /* ==================== 路缘石 InstancedMesh ==================== */
+  function buildCurbs(){
+    const curbGeo = new THREE.BoxGeometry(0.22, 0.12, 66);
+    const curbMat = new THREE.MeshStandardMaterial({ color:0x8a8a86, roughness:0.85 });
+    const list = [];
+    for(const cx of BLOCK_X){
+      for(const cz of BLOCK_Z){
+        const key = cx + ',' + cz;
+        if(parkSet.has(key)){
+          // 公园也有边缘
+        }
+        list.push({ x: cx-33, z: cz, ry: 0 });
+        list.push({ x: cx+33, z: cz, ry: 0 });
+        list.push({ x: cx, z: cz-33, ry: Math.PI/2 });
+        list.push({ x: cx, z: cz+33, ry: Math.PI/2 });
+      }
+    }
+    const mesh = new THREE.InstancedMesh(curbGeo, curbMat, list.length);
+    mesh.receiveShadow = true;
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3(1,1,1);
+    list.forEach((c,i)=>{
+      p.set(c.x, 0.06, c.z);
+      q.setFromAxisAngle(new THREE.Vector3(0,1,0), c.ry);
+      m4.compose(p,q,s);
+      mesh.setMatrixAt(i, m4);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    scene.add(mesh);
+  }
+  buildCurbs();
+
+  /* ==================== 树 ==================== */
+  const treePositions = [];
+  const parkCenters = [
+    {x:-120,z:-120},{x:-120,z:120},{x:120,z:120},
+    {x:-200,z:120},{x:-200,z:-200},{x:40,z:200}
+  ];
+  parkCenters.forEach(p=>{
+    for(let i=0;i<14;i++){
+      const a = Math.random()*Math.PI*2;
+      const r = 4 + Math.random()*22;
+      const tx = p.x + Math.cos(a)*r;
+      const tz = p.z + Math.sin(a)*r;
+      if(Math.abs(tx - p.x) < 3.5 || Math.abs(tz - p.z) < 3.5) continue;
+      treePositions.push({ x:tx, z:tz, s:0.8+Math.random()*0.8 });
+    }
+  });
+  // 河边步道
+  for(let z=-300; z<=300; z+=15){
+    treePositions.push({ x:199 + rand(-1.5,1.5), z, s:0.9+Math.random()*0.5 });
+  }
+  // 街边
+  for(let i=0;i<50;i++){
+    const x = rand(-260, 150);
+    const z = rand(-260, 260);
+    if(Math.abs(((x+240)%80)-40) < 18 && Math.abs(((z+240)%80)-40) < 18){
+      if(customBlockSet.has((Math.round(x/80)*80)+','+(Math.round(z/80)*80))) continue;
+      treePositions.push({ x, z, s:0.65+Math.random()*0.6 });
+    }
+  }
+
+  const trunkGeo = new THREE.CylinderGeometry(0.17, 0.24, 2.4, 7);
+  trunkGeo.translate(0, 1.2, 0);
+  const trunkMat = new THREE.MeshStandardMaterial({ color:0x3d2b1c, roughness:0.9 });
+  const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
+  trunkMesh.castShadow = true;
+
+  const leafGeoA = new THREE.IcosahedronGeometry(1.6, 1);
+  leafGeoA.translate(0, 3.2, 0);
+  const leafMatA = new THREE.MeshStandardMaterial({
+    color: 0x2f6b3a, roughness: 0.85, metalness: 0.02,
+    normalMap: noiseNormal, normalScale: new THREE.Vector2(0.3,0.3)
+  });
+  const leafMeshA = new THREE.InstancedMesh(leafGeoA, leafMatA, treePositions.length);
+  leafMeshA.castShadow = true;
+
+  const leafGeoB = new THREE.IcosahedronGeometry(1.05, 1);
+  leafGeoB.translate(0, 4.55, 0);
+  const leafMatB = new THREE.MeshStandardMaterial({ color:0x39794a, roughness:0.85 });
+  const leafMeshB = new THREE.InstancedMesh(leafGeoB, leafMatB, treePositions.length);
+  leafMeshB.castShadow = true;
+
+  {
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    const col = new THREE.Color();
+    treePositions.forEach((t,i)=>{
+      p.set(t.x, 0, t.z); q.identity(); s.set(t.s, t.s, t.s);
+      m4.compose(p,q,s);
+      trunkMesh.setMatrixAt(i,m4);
+      leafMeshA.setMatrixAt(i,m4);
+      leafMeshB.setMatrixAt(i,m4);
+      const v = 0.8 + Math.random()*0.35;
+      col.setRGB(v*0.85, v, v*0.8);
+      leafMeshA.setColorAt(i, col);
+      leafMeshB.setColorAt(i, col);
+    });
+    trunkMesh.instanceMatrix.needsUpdate = true;
+    leafMeshA.instanceMatrix.needsUpdate = true;
+    leafMeshB.instanceMatrix.needsUpdate = true;
+    if(leafMeshA.instanceColor) leafMeshA.instanceColor.needsUpdate = true;
+    if(leafMeshB.instanceColor) leafMeshB.instanceColor.needsUpdate = true;
+  }
+  scene.add(trunkMesh);
+  scene.add(leafMeshA);
+  scene.add(leafMeshB);
+
+  /* ==================== 路灯 + 光晕 ==================== */
+  const ROADS = [-240,-160,-80,0,80,160,240];
+  const lampPositions = [];
+  for(const r of ROADS){
+    for(let t=-280; t<=280; t+=80){
+      lampPositions.push({ x: r + 9.2, z: t, ry: Math.PI/2 });
+      lampPositions.push({ x: r - 9.2, z: t, ry: -Math.PI/2 });
+      lampPositions.push({ x: t, z: r + 9.2, ry: 0 });
+      lampPositions.push({ x: t, z: r - 9.2, ry: Math.PI });
+    }
+  }
+  const poleGeo = new THREE.CylinderGeometry(0.075, 0.11, 4.6, 7);
+  poleGeo.translate(0, 2.3, 0);
+  const poleMat = new THREE.MeshStandardMaterial({ color:0x2a3038, roughness:0.5, metalness:0.6 });
+  const poleMesh = new THREE.InstancedMesh(poleGeo, poleMat, lampPositions.length);
+  poleMesh.castShadow = true;
+
+  const lampArmGeo = new THREE.BoxGeometry(0.9, 0.08, 0.08);
+  lampArmGeo.translate(0.42, 4.55, 0);
+  const lampArmMesh = new THREE.InstancedMesh(lampArmGeo, poleMat, lampPositions.length);
+
+  const lampHeadGeo = new THREE.SphereGeometry(0.18, 8, 6);
+  lampHeadGeo.translate(0.86, 4.52, 0);
+  const lampHeadMat = new THREE.MeshBasicMaterial({ color:0x5a5040 });
+  const lampHeadMesh = new THREE.InstancedMesh(lampHeadGeo, lampHeadMat, lampPositions.length);
+
+  const glowPositions = new Float32Array(lampPositions.length * 3);
+  {
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3(1,1,1);
+    const col = new THREE.Color();
+    lampPositions.forEach((l,i)=>{
+      p.set(l.x, 0, l.z);
+      q.setFromAxisAngle(new THREE.Vector3(0,1,0), l.ry);
+      m4.compose(p,q,s);
+      poleMesh.setMatrixAt(i,m4);
+      lampArmMesh.setMatrixAt(i,m4);
+      lampHeadMesh.setMatrixAt(i,m4);
+      // 光晕位置（世界坐标：灯头偏移）
+      const off = new THREE.Vector3(0.86, 4.52, 0).applyQuaternion(q);
+      glowPositions[i*3] = l.x + off.x;
+      glowPositions[i*3+1] = off.y;
+      glowPositions[i*3+2] = l.z + off.z;
+    });
+    poleMesh.instanceMatrix.needsUpdate = true;
+    lampArmMesh.instanceMatrix.needsUpdate = true;
+    lampHeadMesh.instanceMatrix.needsUpdate = true;
+  }
+  const glowGeo = new THREE.BufferGeometry();
+  glowGeo.setAttribute('position', new THREE.BufferAttribute(glowPositions, 3));
+  const lampGlowMat = new THREE.PointsMaterial({
+    map: glowTex, size: 2.8, sizeAttenuation: true,
+    transparent: true, opacity: 0, depthWrite: false,
+    blending: THREE.AdditiveBlending, color: 0xffe0a0
+  });
+  const lampGlow = new THREE.Points(glowGeo, lampGlowMat);
+  scene.add(poleMesh);
+  scene.add(lampArmMesh);
+  scene.add(lampHeadMesh);
+  scene.add(lampGlow);
+
+  /* ==================== 长椅 / 花坛 / 垃圾桶 ==================== */
+  const benchPositions = [];
+  parkCenters.forEach(p=>{
+    benchPositions.push({ x:p.x+10, z:p.z+12, ry:0.4 });
+    benchPositions.push({ x:p.x-12, z:p.z-10, ry:-0.8 });
+  });
+  for(let z=-240; z<=240; z+=48){
+    benchPositions.push({ x:193, z, ry:Math.PI/2 });
+  }
+  const benchSeatGeo = new THREE.BoxGeometry(2.2, 0.12, 0.6);
+  const benchBackGeo = new THREE.BoxGeometry(2.2, 0.55, 0.1);
+  const benchMat = new THREE.MeshStandardMaterial({ color:0x6a4a2e, roughness:0.8 });
+  const benchLegMat = new THREE.MeshStandardMaterial({ color:0x2a3038, roughness:0.6, metalness:0.5 });
+  const benchLegGeo = new THREE.BoxGeometry(0.08, 0.45, 0.55);
+  const benchSeat = new THREE.InstancedMesh(benchSeatGeo, benchMat, benchPositions.length);
+  const benchBack = new THREE.InstancedMesh(benchBackGeo, benchMat, benchPositions.length);
+  const benchLegs = new THREE.InstancedMesh(benchLegGeo, benchLegMat, benchPositions.length * 2);
+  benchSeat.castShadow = true; benchBack.castShadow = true;
+  {
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const p = new THREE.Vector3();
+    const s = new THREE.Vector3(1,1,1);
+    benchPositions.forEach((b,i)=>{
+      q.setFromAxisAngle(new THREE.Vector3(0,1,0), b.ry);
+      p.set(b.x, 0.48, b.z); m4.compose(p,q,s); benchSeat.setMatrixAt(i,m4);
+      const backOff = new THREE.Vector3(0,0.85,-0.27).applyQuaternion(q);
+      p.set(b.x+backOff.x, backOff.y, b.z+backOff.z); m4.compose(p,q,s); benchBack.setMatrixAt(i,m4);
+      for(let k=0;k<2;k++){
+        const off = new THREE.Vector3(k===0?-0.85:0.85, 0.23, 0).applyQuaternion(q);
+        p.set(b.x+off.x, 0.23, b.z+off.z); m4.compose(p,q,s);
+        benchLegs.setMatrixAt(i*2+k, m4);
+      }
+    });
+    benchSeat.instanceMatrix.needsUpdate = true;
+    benchBack.instanceMatrix.needsUpdate = true;
+    benchLegs.instanceMatrix.needsUpdate = true;
+  }
+  scene.add(benchSeat); scene.add(benchBack); scene.add(benchLegs);
+
+  // 垃圾桶
+  const binPositions = [];
+  parkCenters.forEach(p=>{ binPositions.push({ x:p.x+8, z:p.z-12 }); });
+  for(let z=-240; z<=240; z+=60){ binPositions.push({ x:194.5, z }); }
+  const binGeo = new THREE.CylinderGeometry(0.28,0.24,0.8,10);
+  binGeo.translate(0,0.4,0);
+  const binMat = new THREE.MeshStandardMaterial({ color:0x4a5a50, roughness:0.7, metalness:0.3 });
+  const binMesh = new THREE.InstancedMesh(binGeo, binMat, binPositions.length);
+  binMesh.castShadow = true;
+  {
+    const m4 = new THREE.Matrix4(); const q = new THREE.Quaternion(); const p = new THREE.Vector3(); const s = new THREE.Vector3(1,1,1);
+    binPositions.forEach((b,i)=>{ p.set(b.x, 0, b.z); q.identity(); m4.compose(p,q,s); binMesh.setMatrixAt(i,m4); });
+    binMesh.instanceMatrix.needsUpdate = true;
+  }
+  scene.add(binMesh);
+
+  // 花坛
+  const planterPositions = [];
+  for(let z=-220; z<=220; z+=70){
+    planterPositions.push({ x: 196.5, z: z+20 });
+  }
+  for(const p of parkCenters){
+    planterPositions.push({ x:p.x-6, z:p.z+6 });
+  }
+  const planterBoxGeo = new THREE.BoxGeometry(1.8,0.55,0.8);
+  planterBoxGeo.translate(0,0.275,0);
+  const planterMat = new THREE.MeshStandardMaterial({ color:0x7a7066, roughness:0.9 });
+  const planterBox = new THREE.InstancedMesh(planterBoxGeo, planterMat, planterPositions.length);
+  planterBox.castShadow = true; planterBox.receiveShadow = true;
+  const bushGeo = new THREE.IcosahedronGeometry(0.55, 1);
+  bushGeo.translate(0, 0.85, 0);
+  const bushMat = new THREE.MeshStandardMaterial({ color:0x3a6a3c, roughness:0.9 });
+  const bushMesh = new THREE.InstancedMesh(bushGeo, bushMat, planterPositions.length);
+  bushMesh.castShadow = true;
+  {
+    const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), p=new THREE.Vector3(), s=new THREE.Vector3(1,1,1);
+    planterPositions.forEach((b,i)=>{
+      p.set(b.x, 0, b.z); q.identity(); m4.compose(p,q,s);
+      planterBox.setMatrixAt(i,m4); bushMesh.setMatrixAt(i,m4);
+    });
+    planterBox.instanceMatrix.needsUpdate = true; bushMesh.instanceMatrix.needsUpdate = true;
+  }
+  scene.add(planterBox); scene.add(bushMesh);
+
+  /* ==================== 车流 Instanced ==================== */
+  const TRAFFIC_COUNT = 12;
+  const trafficCars = [];
+  const carColors = [0x3c8bd9, 0xe8c24a, 0x4ad98a, 0xc24ae8, 0xe87a4a, 0x9be84a, 0x4ae8d0, 0xe84a8b, 0xd94a3c, 0x9a9fa6];
+
+  const carBodyGeo = new THREE.BoxGeometry(1.9,0.65,4.2);
+  carBodyGeo.translate(0,0.75,0);
+  const carBodyMat = new THREE.MeshPhysicalMaterial({
+    color:0xffffff, roughness:0.3, metalness:0.55,
+    clearcoat:0.9, clearcoatRoughness:0.12
+  });
+  const carBodies = new THREE.InstancedMesh(carBodyGeo, carBodyMat, TRAFFIC_COUNT);
+  carBodies.castShadow = true; carBodies.receiveShadow = true;
+
+  const carCabinGeo = new THREE.BoxGeometry(1.6,0.55,2.1);
+  carCabinGeo.translate(0,1.32,-0.25);
+  const carCabinMat = new THREE.MeshPhysicalMaterial({
+    color:0x182838, roughness:0.1, metalness:0.6,
+    transparent:true, opacity:0.88, clearcoat:1
+  });
+  const carCabins = new THREE.InstancedMesh(carCabinGeo, carCabinMat, TRAFFIC_COUNT);
+  carCabins.castShadow = true;
+
+  const carWheelGeo = new THREE.CylinderGeometry(0.34,0.34,0.24,10);
+  carWheelGeo.rotateZ(Math.PI/2);
+  const carWheelMat = new THREE.MeshStandardMaterial({ color:0x101216, roughness:0.95 });
+  const carWheels = new THREE.InstancedMesh(carWheelGeo, carWheelMat, TRAFFIC_COUNT * 4);
+  carWheels.castShadow = false;
+
+  const headGeo = new THREE.BoxGeometry(0.28,0.14,0.08);
+  const headMat = new THREE.MeshBasicMaterial({ color:0xfff0c0 });
+  const carHeads = new THREE.InstancedMesh(headGeo, headMat, TRAFFIC_COUNT * 2);
+  const tailGeo = new THREE.BoxGeometry(0.28,0.12,0.08);
+  const tailMat = new THREE.MeshBasicMaterial({ color:0xff2a18 });
+  const carTails = new THREE.InstancedMesh(tailGeo, tailMat, TRAFFIC_COUNT * 2);
+
+  for(let i=0;i<TRAFFIC_COUNT;i++){
+    const axis = i % 2 === 0 ? 'x' : 'z';
+    const road = ROADS[(i * 3) % ROADS.length];
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const lane = dir * 3.2;
+    trafficCars.push({
+      axis, road, dir, lane,
+      pos: rand(-280, 280),
+      speed: rand(8, 14),
+      color: carColors[i % carColors.length]
+    });
+    carBodies.setColorAt(i, new THREE.Color(trafficCars[i].color));
+  }
+  if(carBodies.instanceColor) carBodies.instanceColor.needsUpdate = true;
+  scene.add(carBodies, carCabins, carWheels, carHeads, carTails);
+
+  /* ==================== 玩家 ==================== */
+  const playerGroup = new THREE.Group();
+  scene.add(playerGroup);
+  const playerParts = {};
+  let jacketMat;
+  {
+    jacketMat = new THREE.MeshStandardMaterial({ color:0x2f6f63, roughness:0.7, metalness:0.05 });
+    const skin = new THREE.MeshStandardMaterial({ color:0xe8c5a0, roughness:0.6 });
+    const pants = new THREE.MeshStandardMaterial({ color:0x2b3340, roughness:0.85 });
+    const shoe = new THREE.MeshStandardMaterial({ color:0x1a1c20, roughness:0.9 });
+    const hairM = new THREE.MeshStandardMaterial({ color:0x16181c, roughness:0.9 });
+
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.56, 4, 10), jacketMat);
+    torso.position.y = 1.12; torso.castShadow = true;
+    playerGroup.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 10), skin);
+    head.position.y = 1.78; head.castShadow = true;
+    playerGroup.add(head);
+
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.238, 12, 8, 0, Math.PI*2, 0, Math.PI*0.58), hairM
+    );
+    hair.position.y = 1.81;
+    playerGroup.add(hair);
+
+    const armGeo = new THREE.CapsuleGeometry(0.075, 0.44, 3, 8);
+    armGeo.translate(0, -0.22, 0);
+    const armL = new THREE.Mesh(armGeo, jacketMat);
+    armL.position.set(-0.34, 1.42, 0); armL.castShadow = true; playerGroup.add(armL);
+    const armR = new THREE.Mesh(armGeo, jacketMat);
+    armR.position.set(0.34, 1.42, 0); armR.castShadow = true; playerGroup.add(armR);
+
+    const legGeo = new THREE.CapsuleGeometry(0.09, 0.5, 3, 8);
+    legGeo.translate(0, -0.25, 0);
+    const legL = new THREE.Mesh(legGeo, pants);
+    legL.position.set(-0.13, 0.72, 0); legL.castShadow = true; playerGroup.add(legL);
+    const legR = new THREE.Mesh(legGeo, pants);
+    legR.position.set(0.13, 0.72, 0); legR.castShadow = true; playerGroup.add(legR);
+
+    const shoeGeo = new THREE.BoxGeometry(0.15, 0.1, 0.26);
+    const shoeL = new THREE.Mesh(shoeGeo, shoe); shoeL.position.set(0, -0.53, 0.06); legL.add(shoeL);
+    const shoeR = new THREE.Mesh(shoeGeo, shoe); shoeR.position.set(0, -0.53, 0.06); legR.add(shoeR);
+
+    playerParts.armL = armL; playerParts.armR = armR;
+    playerParts.legL = legL; playerParts.legR = legR;
+    playerParts.torso = torso; playerParts.head = head;
+  }
+
+  /* ==================== 雨 ==================== */
+  const RAIN_MAX = 1200;
+  const rainGeo = new THREE.BufferGeometry();
+  {
+    const p = new Float32Array(RAIN_MAX * 3);
+    for(let i=0;i<RAIN_MAX;i++){
+      p[i*3] = rand(-35,35); p[i*3+1] = rand(0,32); p[i*3+2] = rand(-35,35);
+    }
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  }
+  const rainMat = new THREE.PointsMaterial({
+    color:0xaaccff, size:0.1, transparent:true, opacity:0.55, depthWrite:false
+  });
+  const rain = new THREE.Points(rainGeo, rainMat);
+  rain.visible = false;
+  scene.add(rain);
+
+  /* ==================== 室内建造 ==================== */
+  const interiors = {};
+  const productMatCache = {};
+
+  function productMaterial(name, colorHex){
+    const key = name + '_' + colorHex;
+    if(productMatCache[key]) return productMatCache[key];
+    const mat = new THREE.MeshStandardMaterial({
+      map: makeProductTexture(name, colorHex),
+      roughness: 0.55,
+      metalness: 0.05
+    });
+    productMatCache[key] = mat;
+    return mat;
+  }
+
+  function addProduct(it, name, price, colorHex, lx, ly, lz, shape, dims, opts){
+    opts = opts || {};
+    const mat = productMaterial(name, colorHex);
+    let mesh;
+    if(shape === 'cyl'){
+      const geo = new THREE.CylinderGeometry(dims[0], dims[0], dims[1], 10);
+      mesh = new THREE.Mesh(geo, mat);
+    } else {
+      mesh = new THREE.Mesh(UNIT_BOX, mat);
+      mesh.scale.set(dims[0], dims[1], dims[2]);
+    }
+    mesh.position.set(lx, ly, lz);
+    if(opts.ry) mesh.rotation.y = opts.ry;
+    mesh.castShadow = true;
+    it.group.add(mesh);
+    const inter = {
+      pos: { x: it.base.x + lx, z: it.base.z + lz },
+      radius: 2.1,
+      area: 'interior',
+      active: true,
+      mesh,
+      getLabel: () => '拿取 ' + name + ' ¥' + price,
+      action: () => {
+        if(!inter.active) return;
+        inter.active = false;
+        mesh.visible = false;
+        cart.push({ name, price, color: colorHex });
+        toast('已放入购物车：' + name + ' ¥' + price);
+        updateHud();
+      }
+    };
+    it.interactables.push(inter);
+    return inter;
+  }
+
+  function addDirectBuy(it, name, price, colorHex, lx, ly, lz, shape, dims){
+    const mat = productMaterial(name, colorHex);
+    let mesh;
+    if(shape === 'cyl'){
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(dims[0], dims[0], dims[1], 10), mat);
+    } else {
+      mesh = new THREE.Mesh(UNIT_BOX, mat);
+      mesh.scale.set(dims[0], dims[1], dims[2]);
+    }
+    mesh.position.set(lx, ly, lz);
+    mesh.castShadow = true;
+    it.group.add(mesh);
+    const inter = {
+      pos: { x: it.base.x + lx, z: it.base.z + lz },
+      radius: 2.1,
+      area: 'interior',
+      active: true,
+      getLabel: () => '点单 ' + name + ' ¥' + price,
+      action: () => {
+        if(coins < price){ toast('金币不足，还差 ¥' + (price - coins)); return; }
+        coins -= price;
+        inventory.push({ name, price, color: colorHex });
+        toast('已购买：' + name + '，慢慢享用');
+        updateHud(); saveState();
+      }
+    };
+    it.interactables.push(inter);
+  }
+
+  function addNPC(it, lx, lz, color, name){
+    const g = new THREE.Group();
+    g.position.set(lx, 0, lz);
+    const bodyMat = new THREE.MeshStandardMaterial({ color, roughness:0.8 });
+    const skin = new THREE.MeshStandardMaterial({ color:0xe8c5a0, roughness:0.65 });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.5, 4, 8), bodyMat);
+    body.position.y = 1.05; body.castShadow = true; g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), skin);
+    head.position.y = 1.64; head.castShadow = true; g.add(head);
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.205, 10, 7, 0, Math.PI*2, 0, Math.PI*0.55),
+      new THREE.MeshStandardMaterial({ color:0x201a16, roughness:0.9 })
+    );
+    hair.position.y = 1.67; g.add(hair);
+    // 名牌
+    const badgeTex = canvasTexture('badge_'+name, 128, 48, (x)=>{
+      x.fillStyle = 'rgba(10,20,18,.9)'; x.fillRect(0,0,128,48);
+      x.strokeStyle = '#6fe3a8'; x.lineWidth = 3; x.strokeRect(2,2,124,44);
+      x.fillStyle = '#eafff4'; x.font = 'bold 22px sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(name, 64, 26);
+    });
+    const badge = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.6, 0.22),
+      new THREE.MeshBasicMaterial({ map: badgeTex, transparent:true })
+    );
+    badge.position.set(0, 1.38, 0.27);
+    g.add(badge);
+    it.group.add(g);
+  }
+
+  function addShelfUnit(it, lx, lz, productSlots){
+    const w = 3.2, h = 2.15, d = 0.55;
+    const back = addBox(it.group, w, h, 0.06, lx, h/2, lz - 0.26, shelfMetalMat);
+    addBox(it.group, 0.08, h, d, lx - w/2 + 0.04, h/2, lz, shelfMetalMat);
+    addBox(it.group, 0.08, h, d, lx + w/2 - 0.04, h/2, lz, shelfMetalMat);
+    const levels = [0.5, 1.0, 1.5, 1.95];
+    levels.forEach(y => addBox(it.group, w - 0.16, 0.055, d - 0.06, lx, y, lz, shelfMetalMat));
+    it.colliders.push({ x: it.base.x + lx, z: it.base.z + lz, hw: w/2 + 0.1, hd: d/2 + 0.1 });
+
+    // 产品位置
+    const xOffsets = [-1.05, -0.35, 0.35, 1.05];
+    const yLevels = [0.6, 1.1, 1.6];
+    let idx = 0;
+    for(const p of productSlots){
+      const xi = idx % 4;
+      const yi = Math.floor(idx / 4) % 3;
+      idx++;
+      if(p.skip) continue;
+      const px = lx + xOffsets[xi];
+      const py = yLevels[yi] + p.h/2;
+      const pz = lz + 0.02;
+      addProduct(it, p.name, p.price, p.color, px, py, pz, p.shape || 'box',
+        p.shape === 'cyl' ? [p.r, p.h] : [p.w, p.h, p.d], { ry: p.ry || 0 });
+    }
+  }
+
+  function addCounter(it, lx, lz, w, colorMat){
+    addBox(it.group, w, 0.95, 0.7, lx, 0.475, lz, colorMat || counterMat);
+    addBox(it.group, w+0.12, 0.08, 0.82, lx, 0.99, lz, counterTopMat);
+    it.colliders.push({ x: it.base.x + lx, z: it.base.z + lz, hw: w/2 + 0.1, hd: 0.45 });
+    // 收银机
+    addBox(it.group, 0.48, 0.32, 0.38, lx + w*0.28, 1.2, lz, darkMetalMat);
+    addBox(it.group, 0.36, 0.26, 0.04, lx + w*0.28, 1.34, lz + 0.2, new THREE.MeshStandardMaterial({
+      color:0x10202a, emissive:0x3ad0ff, emissiveIntensity:0.7, roughness:0.3
+    }));
+  }
+
+  function addCashierInteract(it, lx, lz, labelPrefix){
+    const inter = {
+      pos: { x: it.base.x + lx, z: it.base.z + lz },
+      radius: 2.2,
+      area: 'interior',
+      active: true,
+      getLabel: () => {
+        if(cart.length === 0) return (labelPrefix || '收银台') + ' · 购物车空';
+        let total = 0; cart.forEach(c => total += c.price);
+        return (labelPrefix || '收银台') + ' 结账 ' + cart.length + '件 ¥' + total;
+      },
+      action: () => {
+        if(cart.length === 0){ toast('购物车是空的'); return; }
+        let total = 0; cart.forEach(c => total += c.price);
+        if(coins < total){ toast('金币不足，还差 ¥' + (total - coins)); return; }
+        coins -= total;
+        let clothColor = null;
+        for(const c of cart){
+          inventory.push(c);
+          if(c.color && (c.name.includes('衣') || c.name.includes('T恤') || c.name.includes('夹克') || c.name.includes('外套'))){
+            clothColor = c.color;
+          }
+        }
+        if(clothColor !== null){
+          jacketMat.color.setHex(clothColor);
+          toast('结账成功 ¥' + total + '，已换上 ' + cart.find(c=>c.color===clothColor).name);
+        } else {
+          toast('结账成功，共 ¥' + total);
+        }
+        cart.length = 0;
+        updateHud();
+        saveState();
+      }
+    };
+    it.interactables.push(inter);
+    return inter;
+  }
+
+  function addSitInteract(it, lx, lz, heading, label){
+    const stand = { x: it.base.x + lx, z: it.base.z + lz + 1.1 };
+    const seat = { x: it.base.x + lx, z: it.base.z + lz };
+    const inter = {
+      pos: { x: seat.x, z: seat.z },
+      radius: 2.2,
+      area: 'interior',
+      active: true,
+      getLabel: () => label || '坐下',
+      action: () => {
+        if(player.sitting){ standUp(); return; }
+        sitAt(new THREE.Vector3(seat.x, 0, seat.z), heading, new THREE.Vector3(stand.x, 0, stand.z));
+      }
+    };
+    it.interactables.push(inter);
+    return inter;
+  }
+
+  function buildInterior(shop, idx){
+    const baseX = 2000 + idx * 100;
+    const baseZ = 0;
+    const roomW = 16, roomD = 12, roomH = 3.6;
+    const group = new THREE.Group();
+    group.position.set(baseX, 0, baseZ);
+    group.visible = false;
+    scene.add(group);
+
+    const floorMat = (shop.type === 'cafe' || shop.type === 'book' || shop.type === 'house')
+      ? interiorFloorWood : interiorFloorTile;
+    const wallMat = shop.type === 'cafe' || shop.type === 'house'
+      ? interiorWallWarm : (shop.type === 'clothes' ? interiorWallCool : interiorWallMat);
+
+    // 地板
+    addBox(group, roomW, 0.1, roomD, 0, -0.05, 0, floorMat, { cast:false, receive:true });
+    // 天花板
+    addBox(group, roomW, 0.12, roomD, 0, roomH + 0.06, 0, ceilingMat, { cast:true, receive:true });
+    // 墙
+    addBox(group, roomW, roomH, 0.2, 0, roomH/2, -roomD/2 - 0.1, wallMat);
+    addBox(group, roomW, roomH, 0.2, 0, roomH/2, roomD/2 + 0.1, wallMat);
+    addBox(group, 0.2, roomH, roomD + 0.4, -roomW/2 - 0.1, roomH/2, 0, wallMat);
+    addBox(group, 0.2, roomH, roomD + 0.4, roomW/2 + 0.1, roomH/2, 0, wallMat);
+
+    // 内门
+    addBox(group, 1.8, 2.5, 0.1, 0, 1.25, roomD/2 - 0.06, interiorDoorMat);
+
+    // 室内灯
+    const lightPositions = [[-3.6,0],[3.6,0]];
+    lightPositions.forEach(([lx,lz])=>{
+      const pl = new THREE.PointLight(0xffe2b8, 16, 15, 2);
+      pl.position.set(lx, 3.25, lz);
+      group.add(pl);
+      const fixture = new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.38,0.1,12), lampWarmMat);
+      fixture.position.set(lx, roomH - 0.08, lz);
+      group.add(fixture);
+    });
+
+    const it = {
+      id: shop.id, name: shop.name, type: shop.type,
+      base: new THREE.Vector3(baseX, 0, baseZ),
+      roomW, roomD, roomH, group,
+      colliders: [],
+      interactables: [],
+      bounds: {
+        minX: baseX - roomW/2 + 0.7, maxX: baseX + roomW/2 - 0.7,
+        minZ: baseZ - roomD/2 + 0.7, maxZ: baseZ + roomD/2 - 0.7
+      },
+      spawnX: baseX, spawnZ: baseZ + roomD/2 - 2.8,
+      state: {}
+    };
+
+    // 出口交互
+    it.interactables.push({
+      pos: { x: baseX, z: baseZ + roomD/2 - 1.0 },
+      radius: 1.7,
+      area: 'interior',
+      active: true,
+      getLabel: () => '离开 ' + shop.name,
+      action: () => exitInterior()
+    });
+
+    // 店内装饰
+    if(shop.type === 'conv'){
+      const products = [
+        { name:'矿泉水', price:3, color:0x3a8ad9, shape:'cyl', r:0.16, h:0.55 },
+        { name:'牛奶', price:6, color:0xe8e8e8, shape:'box', w:0.28, h:0.45, d:0.28 },
+        { name:'面包', price:5, color:0xd9a05a, shape:'box', w:0.5, h:0.22, d:0.32 },
+        { name:'薯片', price:7, color:0xe8c24a, shape:'box', w:0.42, h:0.5, d:0.2 },
+        { name:'咖啡罐', price:8, color:0x5a3a2a, shape:'cyl', r:0.17, h:0.5 },
+        { name:'苹果', price:4, color:0xd94a3c, shape:'cyl', r:0.18, h:0.28 },
+        { name:'饼干', price:6, color:0xc98a4a, shape:'box', w:0.36, h:0.3, d:0.2 },
+        { name:'果汁', price:7, color:0xffa040, shape:'cyl', r:0.16, h:0.52 }
+      ];
+      addShelfUnit(it, -4.4, -5.2, products.slice(0,4));
+      addShelfUnit(it, -0.6, -5.2, products.slice(4,8));
+      addShelfUnit(it, 3.6, -5.2, [{skip:true},{skip:true},{skip:true},{skip:true}]);
+
+      // 冷柜
+      addBox(group, 1.7, 2.1, 0.75, 6.2, 1.05, -4.8, whiteMat);
+      addBox(group, 1.5, 1.7, 0.06, 6.2, 1.1, -4.39, glassMat);
+      it.colliders.push({ x: baseX + 6.2, z: baseZ - 4.8, hw: 0.95, hd: 0.5 });
+
+      // 收银台
+      addCounter(it, -4.8, 2.6, 3.6);
+      addNPC(it, -4.8, 1.65, 0x2f9b6c, '店员');
+      addCashierInteract(it, -4.8, 3.25, '收银台');
+    }
+
+    if(shop.type === 'cafe'){
+      // 吧台
+      addCounter(it, -4.2, -4.8, 6.4, counterMat);
+      // 咖啡机
+      addBox(group, 1.0, 0.75, 0.65, -5.6, 1.4, -4.8, darkMetalMat);
+      addBox(group, 0.7, 0.3, 0.5, -5.6, 1.85, -4.8, metalMat);
+      // 糕点柜
+      addBox(group, 2.2, 0.75, 0.65, -2.0, 1.4, -4.8, glassMat);
+      // 菜单板
+      const menuTex = canvasTexture('cafeMenu', 512, 256, (x)=>{
+        x.fillStyle = '#1a1a1a'; x.fillRect(0,0,512,256);
+        x.strokeStyle = '#d8b070'; x.lineWidth = 6; x.strokeRect(4,4,504,248);
+        x.fillStyle = '#ffe6b0'; x.font = 'bold 40px "PingFang SC",sans-serif';
+        x.textAlign = 'center'; x.fillText('转角咖啡', 256, 56);
+        x.font = '24px "PingFang SC",sans-serif'; x.textAlign = 'left';
+        x.fillStyle = '#f0e0c0';
+        x.fillText('美式咖啡      ¥15', 60, 110);
+        x.fillText('拿铁咖啡      ¥18', 60, 152);
+        x.fillText('可颂面包      ¥12', 60, 194);
+      });
+      const menuMat = new THREE.MeshStandardMaterial({ map: menuTex, roughness:0.6 });
+      addPlane(group, 3.6, 1.8, -4.2, 2.65, -5.79, menuMat, 0);
+      // 吧台点单商品
+      addDirectBuy(it, '美式咖啡', 15, 0x4a2a18, -5.2, 1.15, -4.8, 'cyl', [0.16, 0.35]);
+      addDirectBuy(it, '拿铁咖啡', 18, 0xc8a070, -4.2, 1.15, -4.8, 'cyl', [0.16, 0.35]);
+      addDirectBuy(it, '可颂面包', 12, 0xd9a05a, -3.2, 1.18, -4.8, 'box', [0.4,0.18,0.26]);
+      addNPC(it, -4.2, -5.75, 0x7a4a22, '咖啡师');
+
+      // 桌椅
+      const tablePositions = [[-3, 0.6], [2.6, 0.8], [-2.8, 3.2], [2.8, 3.2]];
+      tablePositions.forEach(([tx,tz], i)=>{
+        // 桌
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.06,16), woodMat);
+        top.position.set(tx, 0.75, tz); top.castShadow = true; group.add(top);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.72,10), darkMetalMat);
+        leg.position.set(tx, 0.36, tz); group.add(leg);
+        it.colliders.push({ x: baseX + tx, z: baseZ + tz, hw: 0.55, hd: 0.55 });
+        // 椅子两个
+        const stoolOffsets = [[0, -0.95], [0, 0.95]];
+        stoolOffsets.forEach(([ox,oz], k)=>{
+          const sx = tx + ox, sz = tz + oz;
+          const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.24,0.06,12), woodMat);
+          seat.position.set(sx, 0.48, sz); seat.castShadow = true; group.add(seat);
+          const sleg = new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,0.45,8), darkMetalMat);
+          sleg.position.set(sx, 0.23, sz); group.add(sleg);
+          if(i < 2 || k === 0){
+            addSitInteract(it, sx, sz, sz < tz ? 0 : Math.PI, '坐下喝咖啡');
+          }
+        });
+      });
+    }
+
+    if(shop.type === 'clothes'){
+      // 衣架
+      function addRack(lx, lz, items){
+        const barY = 1.9;
+        const postGeo = new THREE.CylinderGeometry(0.05,0.05,1.9,8);
+        const postL = new THREE.Mesh(postGeo, metalMat); postL.position.set(lx-1.5, 0.95, lz); group.add(postL);
+        const postR = new THREE.Mesh(postGeo, metalMat); postR.position.set(lx+1.5, 0.95, lz); group.add(postR);
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,3.0,8), metalMat);
+        bar.rotation.z = Math.PI/2; bar.position.set(lx, barY, lz); group.add(bar);
+        it.colliders.push({ x: baseX + lx, z: baseZ + lz, hw: 1.65, hd: 0.35 });
+        items.forEach((itm, i)=>{
+          const px = lx - 0.9 + i*0.9;
+          addProduct(it, itm.name, itm.price, itm.color, px, 1.35, lz, 'box', [0.55,0.95,0.16], { ry: 0 });
+        });
+      }
+      addRack(-3.2, -4.8, [
+        { name:'红色T恤', price:60, color:0xd94a3c },
+        { name:'蓝色T恤', price:60, color:0x3a7ad9 },
+        { name:'绿色T恤', price:60, color:0x3a9a5a }
+      ]);
+      addRack(2.2, -4.8, [
+        { name:'黑色夹克', price:120, color:0x24262a },
+        { name:'棕色夹克', price:120, color:0x7a4a2a },
+        { name:'米色外套', price:140, color:0xc8b89a }
+      ]);
+      // 试衣镜
+      addBox(group, 1.2, 2.2, 0.12, 6.4, 1.3, -1.0, darkMetalMat);
+      addPlane(group, 1.0, 1.9, 6.4, 1.3, -0.93, glassMat, 0);
+      // 收银台
+      addCounter(it, 4.2, 2.6, 3.2);
+      addNPC(it, 4.2, 1.65, 0x5a3a7a, '店员');
+      addCashierInteract(it, 4.2, 3.25, '收银台');
+    }
+
+    if(shop.type === 'book'){
+      // 书架墙
+      addBox(group, 3.0, 2.3, 0.35, -5.6, 1.15, -5.1, bookShelfMat);
+      addBox(group, 3.0, 2.3, 0.35, -2.4, 1.15, -5.1, bookShelfMat);
+      addBox(group, 3.0, 2.3, 0.35, 0.8, 1.15, -5.1, bookShelfMat);
+      it.colliders.push({ x: baseX - 3.6, z: baseZ - 5.1, hw: 4.8, hd: 0.35 });
+      // 展示桌 + 书
+      addBox(group, 3.2, 0.85, 1.5, 0, 0.425, -0.6, woodMat);
+      addBox(group, 3.4, 0.08, 1.7, 0, 0.89, -0.6, lightWoodMat);
+      it.colliders.push({ x: baseX + 0, z: baseZ - 0.6, hw: 1.75, hd: 0.9 });
+      const books = [
+        { name:'《城市漫游》', price:35, color:0x3a6a9a },
+        { name:'《光与影》', price:38, color:0x9a4a3a },
+        { name:'《夜航船》', price:42, color:0x2f6b4a },
+        { name:'《建筑笔记》', price:45, color:0x6a4a8a },
+        { name:'《咖啡地图》', price:32, color:0x8a6a3a }
+      ];
+      books.forEach((b, i)=>{
+        const bx = -1.2 + i*0.6;
+        addProduct(it, b.name, b.price, b.color, bx, 1.02, -0.6, 'box', [0.42,0.12,0.62], { ry: i*0.25 });
+      });
+      // 阅读桌
+      addBox(group, 2.4, 0.08, 1.2, 4.4, 0.78, 1.6, woodMat);
+      addBox(group, 0.12, 0.74, 1.0, 3.4, 0.37, 1.6, darkMetalMat);
+      addBox(group, 0.12, 0.74, 1.0, 5.4, 0.37, 1.6, darkMetalMat);
+      it.colliders.push({ x: baseX + 4.4, z: baseZ + 1.6, hw: 1.3, hd: 0.7 });
+      addSitInteract(it, 4.4, 2.75, Math.PI, '坐下看书');
+      // 收银台
+      addCounter(it, -4.8, 2.8, 3.0);
+      addNPC(it, -4.8, 1.85, 0x6a3a2a, '店员');
+      addCashierInteract(it, -4.8, 3.45, '收银台');
+    }
+
+    if(shop.type === 'house'){
+      // 沙发
+      addBox(group, 3.0, 0.45, 1.05, -2.6, 0.32, 2.4, fabricSofaMat);
+      addBox(group, 3.0, 0.6, 0.26, -2.6, 0.8, 1.95, fabricSofaMat);
+      addBox(group, 0.28, 0.58, 1.05, -4.0, 0.62, 2.4, fabricSofaMat);
+      addBox(group, 0.28, 0.58, 1.05, -1.2, 0.62, 2.4, fabricSofaMat);
+      it.colliders.push({ x: baseX - 2.6, z: baseZ + 2.3, hw: 1.65, hd: 0.7 });
+      addSitInteract(it, -2.6, 2.5, 0, '坐沙发');
+
+      // 茶几
+      addBox(group, 1.4, 0.08, 0.8, -2.6, 0.4, 0.8, woodMat);
+      addBox(group, 0.12, 0.36, 0.12, -3.2, 0.2, 0.5, darkMetalMat);
+      addBox(group, 0.12, 0.36, 0.12, -2.0, 0.2, 0.5, darkMetalMat);
+      addBox(group, 0.12, 0.36, 0.12, -3.2, 0.2, 1.1, darkMetalMat);
+      addBox(group, 0.12, 0.36, 0.12, -2.0, 0.2, 1.1, darkMetalMat);
+      it.colliders.push({ x: baseX - 2.6, z: baseZ + 0.8, hw: 0.8, hd: 0.55 });
+
+      // 电视 + 电视柜
+      addBox(group, 2.2, 0.45, 0.45, -2.6, 0.22, -0.2, darkMetalMat);
+      addBox(group, 1.9, 1.05, 0.08, -2.6, 1.2, -0.24, blackMat);
+      const tv = addPlane(group, 1.74, 0.9, -2.6, 1.2, -0.19, tvScreenMat, 0);
+      it.colliders.push({ x: baseX - 2.6, z: baseZ - 0.2, hw: 1.15, hd: 0.4 });
+      const tvInter = {
+        pos: { x: baseX - 2.6, z: baseZ + 0.4 },
+        radius: 2.1,
+        area: 'interior',
+        active: true,
+        getLabel: () => it.state.tvOn ? '关闭电视' : '打开电视',
+        action: () => {
+          it.state.tvOn = !it.state.tvOn;
+          tvScreenMat.emissiveIntensity = it.state.tvOn ? 1.8 : 0.0;
+          toast(it.state.tvOn ? '电视打开了' : '电视关闭了');
+        }
+      };
+      it.interactables.push(tvInter);
+
+      // 床
+      addBox(group, 2.2, 0.32, 3.2, 4.4, 0.2, 1.0, woodMat);
+      addBox(group, 2.0, 0.28, 3.0, 4.4, 0.52, 1.0, bedSheetMat);
+      addBox(group, 1.4, 0.14, 0.5, 4.4, 0.72, -0.15, whiteMat);
+      addBox(group, 2.0, 0.1, 1.8, 4.4, 0.7, 1.55, blanketMat);
+      it.colliders.push({ x: baseX + 4.4, z: baseZ + 1.0, hw: 1.2, hd: 1.7 });
+      it.interactables.push({
+        pos: { x: baseX + 2.9, z: baseZ + 1.0 },
+        radius: 2.0,
+        area: 'interior',
+        active: true,
+        getLabel: () => '躺下休息（时间 +2 小时）',
+        action: () => {
+          state.time = (state.time + 2) % 24;
+          toast('休息了一会儿，现在是 ' + formatTime());
+          updateHud(); saveState();
+        }
+      });
+
+      // 厨房
+      addBox(group, 3.6, 0.92, 0.7, 4.8, 0.46, -4.6, counterMat);
+      addBox(group, 3.7, 0.08, 0.8, 4.8, 0.95, -4.6, counterTopMat);
+      it.colliders.push({ x: baseX + 4.8, z: baseZ - 4.6, hw: 1.9, hd: 0.45 });
+      // 冰箱
+      addBox(group, 1.0, 2.0, 0.85, 6.4, 1.0, -3.2, whiteMat);
+      addBox(group, 0.06, 0.7, 0.05, 6.05, 1.25, -2.76, metalMat);
+      it.colliders.push({ x: baseX + 6.4, z: baseZ - 3.2, hw: 0.6, hd: 0.5 });
+      it.interactables.push({
+        pos: { x: baseX + 6.4, z: baseZ - 2.4 },
+        radius: 2.0,
+        area: 'interior',
+        active: true,
+        getLabel: () => '从冰箱拿一罐冷饮',
+        action: () => {
+          inventory.push({ name:'冷饮', price:0 });
+          toast('拿到一罐冷饮，放进了背包');
+          updateHud(); saveState();
+        }
+      });
+
+      // 书架
+      addBox(group, 2.8, 2.2, 0.36, -6.0, 1.1, -3.6, bookShelfMat);
+      addBox(group, 2.8, 2.2, 0.36, -6.0, 1.1, -0.2, bookShelfMat);
+      it.colliders.push({ x: baseX - 6.0, z: baseZ - 1.9, hw: 0.35, hd: 2.2 });
+      it.interactables.push({
+        pos: { x: baseX - 5.0, z: baseZ - 1.9 },
+        radius: 2.0,
+        area: 'interior',
+        active: true,
+        getLabel: () => '翻翻书架',
+        action: () => {
+          const lines = ['书页间掉出一张旧车票。','你读了几行诗，心情平静。','一本关于城市夜景的摄影集。','旧书里夹着一张便签。'];
+          toast(lines[Math.floor(Math.random()*lines.length)]);
+        }
+      });
+
+      // 地毯
+      addBox(group, 3.4, 0.03, 2.4, -2.6, 0.03, 1.4, rugMat, { cast:false });
+    }
+
+    interiors[shop.id] = it;
+    return it;
+  }
+
+  SHOPS.forEach((shop, i) => buildInterior(shop, i));
+
+  /* ==================== 玩家状态与存档 ==================== */
+  const player = {
+    pos: new THREE.Vector3(0, 0, 6),
+    heading: Math.PI,
+    moving: false,
+    speed: 0,
+    walkPhase: 0,
+    sitting: false,
+    standPos: new THREE.Vector3(),
+    sitHeading: 0
+  };
+
+  let coins = 500;
+  let inventory = [];
+  let cart = [];
+  let currentInterior = null;
+  let saveReturnPos = new THREE.Vector3();
+  let returnCamYaw = 0;
+  let quality = isMobile ? ((navigator.hardwareConcurrency||4) >= 8 ? 'medium' : 'low') : 'high';
+  let weather = '晴';
+  const state = { time: 18.4 };
+
+  const SAVE_KEY = 'free_city_v1';
+  function loadState(){
+    try{
+      const raw = localStorage.getItem(SAVE_KEY);
+      if(!raw) return;
+      const s = JSON.parse(raw);
+      if(typeof s.coins === 'number') coins = s.coins;
+      if(Array.isArray(s.inventory)) inventory = s.inventory;
+      if(typeof s.time === 'number') state.time = s.time;
+      if(typeof s.weather === 'string') weather = s.weather;
+      if(typeof s.quality === 'string') quality = s.quality;
+      if(typeof s.jacket === 'number') jacketMat.color.setHex(s.jacket);
+      if(s.playerPos && typeof s.playerPos.x === 'number'){
+        player.pos.set(s.playerPos.x, 0, s.playerPos.z);
+      }
+    }catch(e){}
+  }
+  function saveState(){
+    try{
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        coins, inventory, time: state.time, weather, quality,
+        jacket: jacketMat.color.getHex(),
+        playerPos: { x: player.pos.x, z: player.pos.z }
+      }));
+    }catch(e){}
+  }
+  loadState();
+
+  /* ==================== 交互与室内进出 ==================== */
+  let currentInteractable = null;
+
+  function activeInteractables(){
+    if(currentInterior) return interiors[currentInterior].interactables;
+    return outdoorInteractables;
+  }
+  function activeColliders(){
+    if(currentInterior) return interiors[currentInterior].colliders;
+    return outdoorColliders;
+  }
+  function activeBounds(){
+    if(currentInterior){
+      const it = interiors[currentInterior];
+      return it.bounds;
+    }
+    return { minX:-315, maxX:206, minZ:-315, maxZ:315 };
+  }
+
+  function sitAt(seatPos, heading, standPos){
+    player.sitting = true;
+    player.standPos.copy(standPos);
+    player.pos.copy(seatPos);
+    player.heading = heading;
+    playerGroup.position.copy(player.pos);
+    playerGroup.rotation.y = heading;
+    playerGroup.position.y = -0.32;
+    playerParts.legL.rotation.x = -1.25;
+    playerParts.legR.rotation.x = -1.25;
+    playerParts.armL.rotation.x = -0.45;
+    playerParts.armR.rotation.x = -0.45;
+    toast('坐下了，移动或按交互起身');
+  }
+  function standUp(){
+    if(!player.sitting) return;
+    player.sitting = false;
+    player.pos.copy(player.standPos);
+    playerGroup.position.set(player.pos.x, 0, player.pos.z);
+    playerParts.legL.rotation.x = 0;
+    playerParts.legR.rotation.x = 0;
+    playerParts.armL.rotation.x = 0;
+    playerParts.armR.rotation.x = 0;
+    toast('站起来了');
+  }
+
+  function enterInterior(id){
+    const it = interiors[id];
+    if(!it) return;
+    if(player.sitting) standUp();
+    returnCamYaw = camYaw;
+    saveReturnPos.copy(player.pos);
+    currentInterior = id;
+    // 室内组显隐
+    for(const k in interiors){
+      interiors[k].group.visible = (k === id);
+    }
+    player.pos.set(it.spawnX, 0, it.spawnZ);
+    player.heading = Math.PI;
+    playerGroup.position.set(player.pos.x, 0, player.pos.z);
+    playerGroup.rotation.y = player.heading;
+    camYaw = 0;
+    camPitch = 0.32;
+    cart.length = 0;
+    rain.visible = false;
+    // 阴影范围缩小
+    setShadowBounds(true);
+    updateHud();
+    toast('进入 ' + it.name);
+    // 保证商店室内太阳光被天花板遮挡，不刺眼
+    updateEnvironment(0);
+  }
+
+  function exitInterior(){
+    if(!currentInterior) return;
+    if(player.sitting) standUp();
+    for(const k in interiors){
+      interiors[k].group.visible = false;
+    }
+    currentInterior = null;
+    player.pos.copy(saveReturnPos);
+    playerGroup.position.set(player.pos.x, 0, player.pos.z);
+    camYaw = returnCamYaw;
+    cart.length = 0;
+    setShadowBounds(false);
+    updateHud();
+    toast('回到街区');
+    updateEnvironment(0);
+  }
+
+  /* ==================== 输入 ==================== */
+  const keys = {};
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if(e.code === 'KeyE' || e.code === 'KeyF') doInteract();
+  });
+  window.addEventListener('keyup', e => keys[e.code] = false);
+
+  let camYaw = 0;
+  let camPitch = 0.34;
+  let lookId = null, lookX = 0, lookY = 0;
+  let mouseDown = false, mX = 0, mY = 0;
+
+  const joy = { active:false, x:0, y:0, ox:0, oy:0, radius:48 };
+  const joyBase = $('joyBase'), joyKnob = $('joyKnob');
+  let joyCenter = { x:0, y:0 };
+  function calcJoyCenter(){
+    const r = joyBase.getBoundingClientRect();
+    if(r.width < 4) return;
+    joyCenter.x = r.left + r.width/2;
+    joyCenter.y = r.top + r.height/2;
+    joy.radius = Math.min(r.width, r.height) * 0.5;
+  }
+  setTimeout(calcJoyCenter, 120);
+  window.addEventListener('resize', ()=>{ calcJoyCenter(); renderer.setSize(window.innerWidth, window.innerHeight); camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); });
+
+  function updateJoy(cx, cy){
+    let dx = cx - joy.ox, dy = cy - joy.oy;
+    const d = Math.hypot(dx,dy), R = joy.radius || 48;
+    if(d > R){ dx = dx/d*R; dy = dy/d*R; }
+    joy.x = dx/R; joy.y = dy/R;
+    if(Math.hypot(joy.x, joy.y) < 0.1){ joy.x = 0; joy.y = 0; }
+    joyKnob.style.left = (joy.ox + dx - 27) + 'px';
+    joyKnob.style.top = (joy.oy + dy - 27) + 'px';
+  }
+  joyBase.addEventListener('touchstart', e=>{
+    e.preventDefault(); e.stopPropagation();
+    const t = e.touches[0];
+    calcJoyCenter();
+    joy.active = true; joy.ox = joyCenter.x; joy.oy = joyCenter.y;
+    updateJoy(t.clientX, t.clientY);
+  }, { passive:false });
+  joyBase.addEventListener('touchmove', e=>{
+    e.preventDefault(); e.stopPropagation();
+    if(!joy.active) return;
+    updateJoy(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive:false });
+  joyBase.addEventListener('touchend', e=>{
+    e.preventDefault();
+    joy.active = false; joy.x = 0; joy.y = 0;
+    joyKnob.style.left = (joyCenter.x - 27) + 'px';
+    joyKnob.style.top = (joyCenter.y - 27) + 'px';
+  }, { passive:false });
+
+  renderer.domElement.addEventListener('touchstart', e=>{
+    for(const t of e.touches){
+      if(t.clientX > window.innerWidth * 0.35 && lookId === null){
+        lookId = t.identifier; lookX = t.clientX; lookY = t.clientY; break;
+      }
+    }
+  }, { passive:true });
+  renderer.domElement.addEventListener('touchmove', e=>{
+    if(lookId === null) return;
+    for(const t of e.touches){
+      if(t.identifier === lookId){
+        camYaw -= (t.clientX - lookX) * 0.006;
+        camPitch = clamp(camPitch + (t.clientY - lookY) * 0.004, 0.10, 1.0);
+        lookX = t.clientX; lookY = t.clientY; break;
+      }
+    }
+  }, { passive:true });
+  renderer.domElement.addEventListener('touchend', e=>{
+    for(const t of e.changedTouches){ if(t.identifier === lookId) lookId = null; }
+  }, { passive:true });
+
+  renderer.domElement.addEventListener('mousedown', e=>{
+    mouseDown = true; mX = e.clientX; mY = e.clientY;
+  });
+  window.addEventListener('mousemove', e=>{
+    if(!mouseDown) return;
+    camYaw -= (e.clientX - mX) * 0.004;
+    camPitch = clamp(camPitch + (e.clientY - mY) * 0.003, 0.10, 1.0);
+    mX = e.clientX; mY = e.clientY;
+  });
+  window.addEventListener('mouseup', ()=>{ mouseDown = false; });
+
+  function doInteract(){
+    if(player.sitting){ standUp(); return; }
+    if(currentInteractable && currentInteractable.active !== false){
+      currentInteractable.action();
+      return;
+    }
+    toast('附近没有可交互的东西');
+  }
+
+  /* ==================== 提示与 HUD ==================== */
+  // 附近交互列表：靠近自动弹出，点一下即交互；不拦摇杆，走路不中断
+  let nearSig = '';
+  function renderNearList(items){
+    const wrap = $('nearWrap'), list = $('nearList');
+    if(player.sitting){
+      if(nearSig !== 'sit'){
+        nearSig = 'sit';
+        list.innerHTML = '';
+        const b = document.createElement('button');
+        b.className = 'nearBtn';
+        b.innerHTML = '<b>起身</b><small>点一下站起来 · 直接推摇杆也会起</small>';
+        b.addEventListener('click', (e) => { e.preventDefault(); standUp(); nearSig = ''; });
+        list.appendChild(b);
+      }
+      wrap.classList.add('on');
+      return;
+    }
+    const sig = items.map(x => x.it.getLabel()).join('|');
+    if(sig !== nearSig){
+      nearSig = sig;
+      list.innerHTML = '';
+      items.forEach(({it, d}) => {
+        const b = document.createElement('button');
+        b.className = 'nearBtn';
+        const t = document.createElement('b');
+        t.textContent = it.getLabel();
+        const sub = document.createElement('small');
+        sub.textContent = (currentInterior ? '室内' : '街区') + ' · ' + d.toFixed(1) + 'm · 点一下交互';
+        b.appendChild(t); b.appendChild(sub);
+        b.addEventListener('click', (e) => { e.preventDefault(); it.action(); nearSig = ''; });
+        list.appendChild(b);
+      });
+    }
+    wrap.classList.toggle('on', items.length > 0);
+  }
+
+  function updatePrompt(){
+    if(player.sitting){
+      currentInteractable = null;
+      renderNearList([]);
+      return;
+    }
+    const list = activeInteractables();
+    const arr = [];
+    for(const it of list){
+      if(it.active === false) continue;
+      if(it.area !== (currentInterior ? 'interior' : 'outdoor')) continue;
+      const d = Math.hypot(player.pos.x - it.pos.x, player.pos.z - it.pos.z);
+      if(d < it.radius) arr.push({ it, d });
+    }
+    arr.sort((a, b) => a.d - b.d);
+    const top = arr.slice(0, 3);
+    currentInteractable = top.length ? top[0].it : null;
+    renderNearList(top);
+  }
+
+  function formatTime(){
+    const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
+    const phase = (hh >= 5 && hh < 8) ? '清晨' : (hh >= 8 && hh < 17) ? '白天' :
+                  (hh >= 17 && hh < 20) ? '黄昏' : '夜晚';
+    return phase + ' · ' + String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0');
+  }
+
+  function updateHud(){
+    $('coinLabel').textContent = '¥' + coins;
+    $('timePill').textContent = formatTime();
+    $('areaPill').textContent = currentInterior ? interiors[currentInterior].name : '城市街区';
+    if(cart.length > 0){
+      let total = 0; cart.forEach(c => total += c.price);
+      $('cartPill').style.display = '';
+      $('cartLabel').textContent = '¥' + total;
+    } else {
+      $('cartPill').style.display = 'none';
+    }
+    $('btnQuality').textContent = '画质 ' + (quality === 'high' ? '高' : quality === 'medium' ? '中' : '低');
+    $('btnWeather').textContent = weather;
+  }
+
+  /* ==================== 质量切换 ==================== */
+  function setShadowBounds(indoor){
+    const cam = keyLight.shadow.camera;
+    if(indoor){
+      cam.left = -26; cam.right = 26; cam.top = 26; cam.bottom = -26;
+      cam.near = 0.5; cam.far = 120;
+    } else {
+      cam.left = -65; cam.right = 65; cam.top = 65; cam.bottom = -65;
+      cam.near = 1; cam.far = 300;
+    }
+    cam.updateProjectionMatrix();
+    if(keyLight.shadow.map){ keyLight.shadow.map.dispose(); keyLight.shadow.map = null; }
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  let resScale = 1;          // 自适应分辨率系数
+  let curMaxDPR = 2;
+  let fpsAcc = 0, fpsN = 0, fpsCool = 3;
+  function applyPixelRatio(){
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, curMaxDPR) * resScale);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  // 帧率自适应：掉帧就自动降渲染分辨率，流畅了再慢慢加回去
+  function adaptResolution(dt){
+    fpsAcc += dt; fpsN++;
+    if(fpsAcc < 1.2) return;
+    const fps = fpsN / fpsAcc;
+    fpsAcc = 0; fpsN = 0;
+    const f = $('fpsPill');
+    if(f) f.textContent = Math.round(fps) + ' FPS' + (resScale < 0.999 ? ' · ' + Math.round(resScale * 100) + '%' : '');
+    if(fpsCool > 0){ fpsCool -= 1.2; return; }
+    if(fps < 40 && resScale > 0.62){ resScale = Math.max(0.62, resScale - 0.12); applyPixelRatio(); fpsCool = 2.4; }
+    else if(fps > 55 && resScale < 1){ resScale = Math.min(1, resScale + 0.1); applyPixelRatio(); fpsCool = 4.8; }
+  }
+
+  function applyQuality(){
+    let dpr = 2;
+    let shadow = 2048;
+    if(quality === 'medium'){ dpr = 1.5; shadow = 1024; }
+    if(quality === 'low'){ dpr = 1.0; shadow = 512; }
+    curMaxDPR = dpr;
+    resScale = 1;
+    applyPixelRatio();
+    keyLight.shadow.mapSize.set(shadow, shadow);
+    if(keyLight.shadow.map){ keyLight.shadow.map.dispose(); keyLight.shadow.map = null; }
+    renderer.shadowMap.needsUpdate = true;
+    rainGeo.setDrawRange(0, quality === 'low' ? 450 : quality === 'medium' ? 800 : RAIN_MAX);
+    updateHud();
+  }
+  $('btnQuality').onclick = () => {
+    quality = quality === 'high' ? 'medium' : quality === 'medium' ? 'low' : 'high';
+    applyQuality();
+    saveState();
+    toast('画质：' + (quality === 'high' ? '高' : quality === 'medium' ? '中' : '低'));
+  };
+
+  /* ==================== 时间 / 天气 ==================== */
+  $('btnTime').onclick = () => {
+    const presets = [6.5, 12.0, 18.3, 22.0];
+    let next = presets.find(t => t > state.time + 0.4);
+    if(next === undefined) next = presets[0];
+    state.time = next;
+    updateHud(); saveState();
+    toast('时间切换到：' + formatTime());
+  };
+  $('btnWeather').onclick = () => {
+    weather = weather === '晴' ? '雨' : '晴';
+    updateHud(); saveState();
+    toast('天气：' + weather);
+  };
+
+  /* ==================== 抽屉：背包/帮助 ==================== */
+  const drawer = $('drawer'), drawerMask = $('drawerMask'), drawerBody = $('drawerBody'), drawerTitle = $('drawerTitle');
+  let drawerMode = null;
+  function openDrawer(mode){
+    drawerMode = mode;
+    drawerMask.classList.add('on');
+    drawer.classList.add('on');
+    drawerTitle.textContent = mode === 'bag' ? '背包' : '帮助';
+    renderDrawer();
+  }
+  function closeDrawer(){
+    drawerMode = null;
+    drawerMask.classList.remove('on');
+    drawer.classList.remove('on');
+  }
+  function renderDrawer(){
+    if(!drawerMode) return;
+    if(drawerMode === 'bag'){
+      let html = '<div class="card"><h4>资产</h4><div class="item"><span>金币</span><b>¥' + coins + '</b></div>';
+      if(cart.length > 0){
+        let total = 0; cart.forEach(c=>total+=c.price);
+        html += '<div class="item"><span>购物车（' + cart.length + '件）</span><b>¥' + total + '</b></div>';
+        cart.forEach(c=> html += '<div class="item"><span>' + c.name + '</span><span>¥' + c.price + '</span></div>');
+      }
+      html += '</div><div class="card"><h4>已拥有物品</h4>';
+      if(inventory.length === 0){
+        html += '<p class="muted">还没有购买任何东西。去街上的商店逛逛吧。</p>';
+      } else {
+        const counts = {};
+        inventory.forEach(it=>{ counts[it.name] = (counts[it.name]||0)+1; });
+        for(const k in counts){
+          html += '<div class="item"><span>' + k + '</span><span>×' + counts[k] + '</span></div>';
+        }
+      }
+      html += '</div><div class="card"><button class="btn warn" id="resetSave">重置存档</button></div>';
+      drawerBody.innerHTML = html;
+      const rb = $('resetSave');
+      if(rb){
+        rb.onclick = () => {
+          try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+          coins = 500; inventory = []; cart = [];
+          state.time = 18.4; weather = '晴';
+          player.pos.set(0,0,6); player.heading = Math.PI;
+          jacketMat.color.setHex(0x2f6f63);
+          if(currentInterior) exitInterior();
+          updateHud(); renderDrawer(); saveState();
+          toast('存档已重置');
+        };
+      }
+    } else {
+      drawerBody.innerHTML =
+        '<div class="card"><h4>操作</h4><p class="muted">' +
+        '电脑：WASD / 方向键移动，Shift 跑步，鼠标拖动转视角，E 或 F 交互最近的物体（右侧也有列表可点）。<br>' +
+        '手机：左下摇杆移动，右侧拖动转视角；靠近物品时**右侧会自动弹出「附近」列表**，点一下即可交互，边跑边点也不停顿。<br>' +
+        '进入商店/住宅：走到门口靠近，出现提示后点击交互。<br>' +
+        '购物：靠近货架商品拿取 → 到收银台结账；咖啡店可直接点单；服装结账后自动换上。</p></div>' +
+        '<div class="card"><h4>自由世界</h4><p class="muted">没有任务、体力、签到和排行榜。可以随便逛、进店、买东西、坐沙发、开电视、休息。金币初始 500，重置存档可恢复。</p></div>';
+    }
+  }
+  $('drawerClose').onclick = closeDrawer;
+  drawerMask.onclick = closeDrawer;
+  $('btnBag').onclick = () => openDrawer('bag');
+  $('btnHelp').onclick = () => openDrawer('help');
+
+  /* ==================== 环境更新 ==================== */
+  const _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();
+  const _colRainFog = new THREE.Color(0x3a4452);
+  const _colSunDay = new THREE.Color(0xfff0d6);
+  const _colHemiNight = new THREE.Color(0x334a7a);
+  const _sunDir2 = new THREE.Vector3();
+  const _camTarget = new THREE.Vector3();
+  const WHEEL_OFFS = [[-0.92,0.34,1.34],[0.92,0.34,1.34],[-0.92,0.34,-1.34],[0.92,0.34,-1.34]];
+  const HEAD_OFFS = [[-0.55,0.78,2.06],[0.55,0.78,2.06]];
+  const TAIL_OFFS = [[-0.55,0.78,-2.06],[0.55,0.78,-2.06]];
+  function updateEnvironment(dt){
+    state.time = (state.time + dt * 0.02) % 24;
+    const alt = Math.sin((state.time - 6) / 12 * Math.PI);
+    const dayF = smoothstep(-0.08, 0.28, alt);
+    const duskF = Math.max(0, 1 - Math.abs(alt) / 0.38) * (1 - dayF * 0.4);
+    const nightF = 1 - smoothstep(-0.18, 0.06, alt);
+    const indoor = !!currentInterior;
+
+    _c1.setHex(0x040812); _c2.setHex(0x1c1630); _c3.setHex(0x2a5a9a);
+    _c1.lerp(_c2, duskF).lerp(_c3, dayF);
+    skyMat.uniforms.uTop.value.copy(_c1);
+
+    _c1.setHex(0x0c1428); _c2.setHex(0x8a3f5c); _c3.setHex(0x7fb0e0);
+    _c1.lerp(_c2, duskF).lerp(_c3, dayF);
+    skyMat.uniforms.uMid.value.copy(_c1);
+
+    _c1.setHex(0x18233a); _c2.setHex(0xd98a56); _c3.setHex(0xdfeaf5);
+    _c1.lerp(_c2, duskF).lerp(_c3, dayF);
+    skyMat.uniforms.uBot.value.copy(_c1);
+
+    fogColor.copy(_c1).multiplyScalar(0.62);
+    if(weather === '雨') fogColor.lerp(_colRainFog, 0.45);
+    scene.fog.color.copy(fogColor);
+    scene.fog.density = indoor ? 0.0012 : (weather === '雨' ? 0.0042 : 0.0022);
+
+    const theta = (state.time - 6) / 12 * Math.PI;
+    _sunDir2.set(Math.cos(theta), Math.sin(theta), 0.45).normalize();
+    const sunDir = _sunDir2;
+    skyMat.uniforms.uSunDir.value.copy(sunDir);
+    skyMat.uniforms.uNight.value = nightF * 0.9;
+
+    const lightY = Math.max(0.12, Math.abs(alt));
+    keyLight.position.set(player.pos.x + sunDir.x * 95, 20 + lightY * 95, player.pos.z + sunDir.z * 95);
+    keyLight.target.position.set(player.pos.x, 0, player.pos.z);
+    keyLight.target.updateMatrixWorld();
+
+    _c1.setHex(0xff8a4a).lerp(_colSunDay, dayF);
+    keyLight.color.copy(_c1);
+    let sunIntensity = 0.12 + dayF * 2.1 + duskF * 0.55;
+    if(weather === '雨') sunIntensity *= 0.55;
+    if(indoor) sunIntensity *= 0.16;
+    keyLight.intensity = sunIntensity;
+
+    let hemiIntensity = 0.22 + dayF * 0.65;
+    if(indoor) hemiIntensity *= 0.6;
+    hemi.intensity = hemiIntensity;
+    hemi.color.setHex(0x8fb0e0).lerp(_colHemiNight, nightF);
+    fillLight.intensity = indoor ? 0.08 : (0.12 + dayF * 0.3);
+
+    renderer.toneMappingExposure = 1.08 - nightF * 0.1;
+
+    genericMats.forEach(m => m.emissiveIntensity = 0.05 + nightF * 1.45 + duskF * 0.35);
+    facadeMats.forEach(m => m.emissiveIntensity = 0.14 + nightF * 1.1 + duskF * 0.25);
+    signMats.forEach(m => m.emissiveIntensity = 0.25 + nightF * 1.7 + duskF * 0.5);
+
+    if(nightF > 0.35 || duskF > 0.45) lampHeadMat.color.setHex(0xffe3a8);
+    else lampHeadMat.color.setHex(0x5a5040);
+    lampGlowMat.opacity = nightF * 0.85;
+
+    starMat.opacity = nightF * 0.9;
+    starMat.visible = nightF > 0.05 && !indoor;
+
+    // 天气/地面湿滑
+    rain.visible = (weather === '雨') && !indoor;
+    if(weather === '雨'){
+      groundMat.roughness = 0.42;
+      groundMat.metalness = 0.22;
+      waterMat.roughness = 0.05;
+    } else {
+      groundMat.roughness = 0.88;
+      groundMat.metalness = 0.08;
+      waterMat.roughness = 0.08;
+    }
+    // 水面法线流动
+    waterNormal.offset.x = (waterNormal.offset.x + dt * 0.008) % 1;
+    waterNormal.offset.y = (waterNormal.offset.y + dt * 0.012) % 1;
+
+    // 室内 TV 材质全局更新（仅活动室内）
+    if(currentInterior === 'house'){
+      const it = interiors['house'];
+      tvScreenMat.emissiveIntensity = it.state.tvOn ? 1.8 : 0;
+    }
+  }
+
+  /* ==================== 玩家移动 ==================== */
+  function resolveMove(nx, nz, colliders, bounds){
+    nx = clamp(nx, bounds.minX, bounds.maxX);
+    nz = clamp(nz, bounds.minZ, bounds.maxZ);
+    for(let pass=0; pass<2; pass++){
+      for(const c of colliders){
+        const ox = c.hw + 0.42 - Math.abs(nx - c.x);
+        const oz = c.hd + 0.42 - Math.abs(nz - c.z);
+        if(ox > 0 && oz > 0){
+          if(ox < oz) nx += Math.sign(nx - c.x || 1) * ox;
+          else nz += Math.sign(nz - c.z || 1) * oz;
+        }
+      }
+    }
+    return [clamp(nx, bounds.minX, bounds.maxX), clamp(nz, bounds.minZ, bounds.maxZ)];
+  }
+
+  function updatePlayer(dt){
+    let mx = 0, my = 0;
+    if(keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+    if(keys['KeyD'] || keys['ArrowRight']) mx += 1;
+    if(keys['KeyW'] || keys['ArrowUp']) my += 1;
+    if(keys['KeyS'] || keys['ArrowDown']) my -= 1;
+    let joyMag = 0;
+    if(joy.active){
+      mx += joy.x;
+      my += -joy.y;
+      joyMag = Math.hypot(joy.x, joy.y);
+    }
+    mx = clamp(mx, -1, 1);
+    my = clamp(my, -1, 1);
+    const len = Math.hypot(mx, my);
+
+    if(player.sitting){
+      if(len > 0.25){ standUp(); }
+      else { updatePrompt(); return; }
+    }
+
+    const running = !!keys['ShiftLeft'] || !!keys['ShiftRight'] || joyMag > 0.86;
+
+    if(len > 0.08){
+      const nx = mx / len, ny = my / len;
+      const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+      const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+      let dx = rightX * nx + fwdX * ny;
+      let dz = rightZ * nx + fwdZ * ny;
+      const dl = Math.hypot(dx, dz) || 1;
+      dx /= dl; dz /= dl;
+
+      const speed = (running ? 8.2 : 5.2) * Math.min(1, len + 0.15);
+      const colliders = activeColliders();
+      const bounds = activeBounds();
+      const [px, pz] = resolveMove(player.pos.x + dx * speed * dt, player.pos.z + dz * speed * dt, colliders, bounds);
+      player.pos.x = px;
+      player.pos.z = pz;
+      player.heading = Math.atan2(dx, dz);
+      player.moving = true;
+      player.speed = speed;
+      player.walkPhase += dt * (running ? 13 : 9);
+    } else {
+      player.moving = false;
+      player.speed = 0;
+    }
+
+    playerGroup.position.set(player.pos.x, 0, player.pos.z);
+    let diff = player.heading - playerGroup.rotation.y;
+    while(diff > Math.PI) diff -= Math.PI*2;
+    while(diff < -Math.PI) diff += Math.PI*2;
+    playerGroup.rotation.y += diff * Math.min(1, dt * 10);
+
+    if(player.moving){
+      const s = Math.sin(player.walkPhase) * 0.55;
+      playerParts.armL.rotation.x = s;
+      playerParts.armR.rotation.x = -s;
+      playerParts.legL.rotation.x = -s;
+      playerParts.legR.rotation.x = s;
+      playerGroup.position.y = Math.abs(Math.sin(player.walkPhase*2)) * 0.04;
+    } else {
+      playerParts.armL.rotation.x *= 0.82;
+      playerParts.armR.rotation.x *= 0.82;
+      playerParts.legL.rotation.x *= 0.82;
+      playerParts.legR.rotation.x *= 0.82;
+      playerGroup.position.y *= 0.8;
+    }
+  }
+
+  function updateCamera(dt){
+    const dist = currentInterior ? 4.8 : 7.8;
+    const cx = player.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
+    const cz = player.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
+    const cy = 1.55 + Math.sin(camPitch) * dist;
+    const target = _camTarget.set(cx, cy, cz);
+    if(currentInterior){
+      const it = interiors[currentInterior];
+      const minX = it.base.x - it.roomW/2 + 0.35;
+      const maxX = it.base.x + it.roomW/2 - 0.35;
+      const minZ = it.base.z - it.roomD/2 + 0.35;
+      const maxZ = it.base.z + it.roomD/2 - 0.35;
+      target.x = clamp(target.x, minX, maxX);
+      target.z = clamp(target.z, minZ, maxZ);
+      target.y = clamp(target.y, 1.0, it.roomH - 0.15);
+    } else {
+      target.y = Math.max(target.y, 1.6);
+    }
+    camera.position.lerp(target, Math.min(1, dt * 7));
+    camera.lookAt(player.pos.x, 1.42, player.pos.z);
+  }
+
+  /* ==================== 交通更新 ==================== */
+  const _carPos = new THREE.Vector3();
+  const _carQ = new THREE.Quaternion();
+  const _carM = new THREE.Matrix4();
+  const _up = new THREE.Vector3(0,1,0);
+  const _off = new THREE.Vector3();
+  const _s = new THREE.Vector3(1,1,1);
+  function updateTraffic(dt){
+    trafficCars.forEach((c, i)=>{
+      c.pos += c.dir * c.speed * dt;
+      if(c.pos > 300) c.pos = -300;
+      if(c.pos < -300) c.pos = 300;
+      let px, pz, heading;
+      if(c.axis === 'x'){
+        px = c.pos; pz = c.road + c.lane;
+        heading = c.dir > 0 ? Math.PI/2 : -Math.PI/2;
+      } else {
+        px = c.road + c.lane; pz = c.pos;
+        heading = c.dir > 0 ? 0 : Math.PI;
+      }
+      _carPos.set(px, 0, pz);
+      _carQ.setFromAxisAngle(_up, heading);
+      _carM.compose(_carPos, _carQ, _s);
+      carBodies.setMatrixAt(i, _carM);
+      carCabins.setMatrixAt(i, _carM);
+      // wheels
+      const wheels = WHEEL_OFFS;
+      wheels.forEach((w, k)=>{
+        _off.set(w[0], w[1], w[2]).applyQuaternion(_carQ);
+        _carPos.set(px + _off.x, _off.y, pz + _off.z);
+        _carM.compose(_carPos, _carQ, _s);
+        carWheels.setMatrixAt(i*4 + k, _carM);
+      });
+      // headlights
+      const heads = HEAD_OFFS;
+      heads.forEach((h, k)=>{
+        _off.set(h[0], h[1], h[2]).applyQuaternion(_carQ);
+        _carPos.set(px + _off.x, _off.y, pz + _off.z);
+        _carM.compose(_carPos, _carQ, _s);
+        carHeads.setMatrixAt(i*2 + k, _carM);
+      });
+      const tails = TAIL_OFFS;
+      tails.forEach((h, k)=>{
+        _off.set(h[0], h[1], h[2]).applyQuaternion(_carQ);
+        _carPos.set(px + _off.x, _off.y, pz + _off.z);
+        _carM.compose(_carPos, _carQ, _s);
+        carTails.setMatrixAt(i*2 + k, _carM);
+      });
+    });
+    carBodies.instanceMatrix.needsUpdate = true;
+    carCabins.instanceMatrix.needsUpdate = true;
+    carWheels.instanceMatrix.needsUpdate = true;
+    carHeads.instanceMatrix.needsUpdate = true;
+    carTails.instanceMatrix.needsUpdate = true;
+  }
+
+  /* ==================== 雨更新 ==================== */
+  function updateRain(dt){
+    if(!rain.visible) return;
+    const p = rainGeo.attributes.position.array;
+    for(let i=0;i<RAIN_MAX;i++){
+      p[i*3+1] -= dt * 26;
+      if(p[i*3+1] < 0){
+        p[i*3+1] = 30 + Math.random()*6;
+        p[i*3] = player.pos.x + rand(-35,35);
+        p[i*3+2] = player.pos.z + rand(-35,35);
+      }
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+    rain.position.set(0,0,0);
+  }
+
+  /* ==================== 主循环 ==================== */
+  let last = performance.now();
+  let saveAccum = 0;
+  let shadowTimer = 0;
+
+  function animate(now){
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    updateEnvironment(dt);
+    updatePlayer(dt);
+    updateCamera(dt);
+    updateTraffic(dt);
+    updateRain(dt);
+    updatePrompt();
+    adaptResolution(dt);
+
+    // 天空/星星跟随
+    skyMesh.position.set(player.pos.x, 0, player.pos.z);
+    stars.position.set(player.pos.x, 0, player.pos.z);
+
+    // 阴影节流更新
+    shadowTimer += dt;
+    if(shadowTimer > 0.18){
+      shadowTimer = 0;
+      renderer.shadowMap.needsUpdate = true;
+    }
+
+    // 更新 HUD 时间每 0.5s
+    if(!animate._hudT) animate._hudT = 0;
+    animate._hudT += dt;
+    if(animate._hudT > 0.5){
+      animate._hudT = 0;
+      updateHud();
+    }
+
+    renderer.render(scene, camera);
+
+    saveAccum += dt;
+    if(saveAccum > 4){
+      saveAccum = 0;
+      saveState();
+    }
+  }
+
+  /* ==================== 启动 ==================== */
+  // 初始位置（如果在室内状态不保存，默认街区）
+  player.pos.set(0, 0, 6);
+  player.heading = Math.PI;
+  playerGroup.position.set(player.pos.x, 0, player.pos.z);
+  camYaw = 0;
+  camPitch = 0.34;
+
+  applyQuality();
+  updateHud();
+  setShadowBounds(false);
+  updateEnvironment(0);
+  calcJoyCenter();
+  requestAnimationFrame(animate);
+
+  window.addEventListener('beforeunload', saveState);
+
+  window.__freeCity = {
+    scene, camera, renderer, player, state,
+    get coins(){ return coins; },
+    set coins(v){ coins = v; updateHud(); },
+    teleport(x, z){ player.pos.set(x,0,z); playerGroup.position.set(x,0,z); },
+    enterInterior, exitInterior, interiors, shops: SHOPS
+  };
+}
+</script>
+</body>
+</html>
